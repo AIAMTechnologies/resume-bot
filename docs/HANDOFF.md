@@ -21,6 +21,18 @@ Damaged files are kept in `data/backups/corrupt-20261001-1847/`. The 4 released 
 session intended. `CLAUDE.md` now forbids touching the database from a VM mount. If `.fuse_hidden*` files show up in
 the repo or `data/` again, another VM session has the database open — stop and tell Ammar.
 
+## Second session's changes, 2026-10-01 19:35–19:46 (review before resuming Greenhouse)
+- Commit `ac6caf8` added SmartRecruiters / JazzHR / Workable / Recruitee sources (`sources/extra_boards.py`) and the
+  bot was restarted twice. Existing tests pass (176); the new boards have no tests and no real run yet.
+- All 97 pending review items were bulk-approved through the dashboard, whatever their score or kind:
+  **79 Greenhouse jobs are queued** (11 score under 50 — e.g. Stripe Data Analyst, Faire Strategy & Operations,
+  Stripe Business Partner Analyst), 16 LinkedIn jobs (manual cards only). Greenhouse is still paused, so none go out
+  until Ammar resumes it — ask him whether to pull the low-score ones first.
+- Skipped by this session because they break standing rules: Cohere Product Security Engineer (#2030), Ramp Customer
+  Experience Associate $60–70K (#2979).
+- Perplexity (#13876) needs a real take-home **exercise link** ("Exercise Submission (Shared URL)"); do not submit
+  the GitHub profile in its place.
+
 ## Current state
 - Bot is running **detached** (`nohup .venv/bin/resumebot run`, parent PID 1, log `data/logs/bot.log`).
   Dashboard: http://127.0.0.1:8765. Automation ON, global pause OFF.
@@ -30,7 +42,7 @@ the repo or `data/` again, another VM session has the database open — stop and
 - Ashby + Lever keep running (no codes). Ammar gave permission to **answer pending application questions for him**
   (best effort from his profile/answers; never claim experience the profile doesn't show; list what was answered).
 - Latest commit: see `git log -5`. Working tree clean (stray `resumebot.db-shm/-wal` in repo root are junk).
-- Totals: 31 jobs applied (24 today, Oct 1). Review: ~77 borderline jobs (60 Greenhouse), 5 manual cards.
+- Totals: 36 jobs applied (29 today, Oct 1). Review queue was emptied by the bulk approval (see above).
 - **Sysdig (Lever) is held as `failed`**: it showed an hCaptcha puzzle after Submit. Re-queue it when Ammar is at the
   Mac — the bot now pings 🔐 and waits for him to solve it.
 - Cohere is now really excluded (`targets.exclude_companies` in settings.yaml + board removed + apply-time check).
