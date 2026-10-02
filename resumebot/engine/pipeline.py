@@ -164,7 +164,7 @@ async def triage_new(limit: int = 25) -> str:
                     current = s.get(Job, job.id)
                 if current is None or current.status != JobStatus.NEW:
                     return  # screened meanwhile (e.g. "Score now")
-                if current.dedupe_key in in_batch:
+                if current.dedupe_key and current.dedupe_key in in_batch:
                     current.status, current.status_reason = JobStatus.SKIPPED, "duplicate of a posting screened alongside it"
                     db.save(current)
                     return
