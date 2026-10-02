@@ -1,4 +1,4 @@
-# Resume Bot — Handoff (2026-10-02, ~3:00 pm Toronto)
+# Resume Bot — Handoff (2026-10-02, ~5:20 pm Toronto)
 
 Paste the prompt at the bottom into a new Claude Code chat opened in `/Users/ammaralam/Documents/Resume Bot`.
 `CLAUDE.md` in the repo root holds the hard rules for any session; `docs/APPLY_PLAYBOOK.md` holds portal quirks.
@@ -39,9 +39,11 @@ resume additions)** within "Canada, management step-up, $150k+".
   Dashboard: http://127.0.0.1:8765. Automation ON.
 - **Greenhouse is PAUSED** (source pause) because every Greenhouse application needs Ammar's emailed code.
   Resume it (`POST /control/resume/greenhouse` or the dashboard) only when he is at the Mac, and tell him each 🔐.
-- Totals at 3 pm Oct 2: 40 applied; **today 3 submitted** (1Password Manager Security IR, Miovision Product Security
-  Lead, Klue Director Enterprise Security & IT) and **16 LinkedIn cards ready for Ammar to submit** (none marked
-  applied yet). Greenhouse is ON (resumed at 12:21) with nothing queued.
+- Totals at 5:20 pm Oct 2: 40 applied; **today 3 submitted** (1Password Manager Security IR, Miovision Product
+  Security Lead, Klue Director Enterprise Security & IT) and **23 LinkedIn manager/lead/director cards ready for
+  Ammar to submit** (none marked applied yet; LinkedIn card cap 30/day reached). Queued for tomorrow's cards: PwC
+  Canada Cyber Generalist Manager, RBC Manager Technology Risk Governance, CSA Manager IT GRC and Security.
+  Greenhouse is ON with nothing queued; automatic lanes (Ashby/Lever/Greenhouse) are empty.
 - Waiting on Ammar: the LinkedIn cards; Sophos #14701 (Lever, CAPTCHA timed out — re-queue when he is at the Mac);
   BeyondTrust #10601 (question: 5+ years owning a vulnerability-management program? — not answered for him);
   Okta #3482 Manager, Engineering, SecureAI (review, 55, Greenhouse code); Perplexity #13876 (needs a real exercise
