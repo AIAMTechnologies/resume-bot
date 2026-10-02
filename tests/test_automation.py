@@ -216,3 +216,25 @@ async def test_each_parallel_lane_reports_under_its_own_worker_name(monkeypatch)
     await scheduler.source_loop('ashby')
     await scheduler.source_loop('ashby', 2)
     assert names == ['apply:ashby', 'apply:ashby:3']
+
+
+async def test_same_role_in_two_cities_is_scored_once_when_screened_in_parallel(monkeypatch):
+    from uuid import uuid4
+    from resumebot.models import Job, JobStatus
+    scored = []
+
+    async def screen(job, progress=""):
+        scored.append(job.id)
+        job.status = JobStatus.QUEUED
+        db.save(job)
+        return job.status
+    monkeypatch.setattr(pipeline, 'screen_job', screen)
+    key = f"bdo canada|senior manager information security {uuid4().hex}"
+    jobs = [db.save(Job(source='linkedin', external_id=uuid4().hex, company='BDO Canada', url='u', description='d',
+                        title='Senior Manager, Information Security', location=city, dedupe_key=key))
+            for city in ('Markham, Ontario, Canada', 'Toronto, Ontario, Canada')]
+    monkeypatch.setattr(pipeline, '_new_jobs', lambda limit: jobs)
+    await pipeline.triage_new()
+    assert len(scored) == 1
+    with db.session() as s:
+        assert sorted(s.get(Job, j.id).status for j in jobs) == [JobStatus.QUEUED, JobStatus.SKIPPED]

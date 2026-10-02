@@ -151,6 +151,7 @@ async def triage_new(limit: int = 25) -> str:
         scored = done = 0
         out_of_ai = False
         slots = asyncio.Semaphore(SCREEN_PARALLEL)  # an AI score takes ~20-40 s; a few at once keeps the queue fed
+        in_batch: set[str] = set()  # the same role posted for two cities must not be scored (and queued) twice
 
         async def one(index: int, job: Job) -> None:
             nonlocal scored, done, out_of_ai
@@ -163,6 +164,11 @@ async def triage_new(limit: int = 25) -> str:
                     current = s.get(Job, job.id)
                 if current is None or current.status != JobStatus.NEW:
                     return  # screened meanwhile (e.g. "Score now")
+                if current.dedupe_key in in_batch:
+                    current.status, current.status_reason = JobStatus.SKIPPED, "duplicate of a posting screened alongside it"
+                    db.save(current)
+                    return
+                in_batch.add(current.dedupe_key)
                 try:
                     await screen_job(current, f"{index}/{len(new_jobs)}: ")
                 except AIUnavailable:
