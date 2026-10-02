@@ -215,3 +215,27 @@ async def test_puzzle_frame_is_detected_even_when_a_hidden_captcha_frame_comes_f
             await guards.check_page(ctx.page)
     finally:
         await pw.stop()
+
+
+@pytest.mark.parametrize("required", [False, True])
+async def test_optional_menu_without_a_matching_choice_is_left_blank_not_parked(tmp_path, pw_api, required):
+    from resumebot.sources import forms
+    from resumebot.sources.base import NeedsInput
+    pw, ctx = await _ctx(pw_api, tmp_path, f"""<form><fieldset><label for="eth">I identify my ethnicity as...{'*' if required else ''}</label>
+      <input id="eth" role="combobox" aria-autocomplete="list" placeholder="Start typing..." {'required' if required else ''}></fieldset>
+      <label for="n">Name*</label><input id="n" required></form>""")
+
+    async def answer(f):
+        return "Decline to answer" if "ethnicity" in f.label else "Ada Lovelace"
+    ctx.answer = answer
+    ctx.page.set_default_timeout(3000)
+    try:
+        await ctx.page.goto(ctx.job.url)
+        if required:
+            with pytest.raises(NeedsInput):
+                await forms.fill_form(ctx, "form")
+        else:
+            await forms.fill_form(ctx, "form")
+            assert await ctx.page.input_value("#eth") == "" and await ctx.page.input_value("#n") == "Ada Lovelace"
+    finally:
+        await pw.stop()

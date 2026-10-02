@@ -428,6 +428,12 @@ async def fill_form(ctx: ApplyContext, root_selector: str = "body") -> dict[str,
                                                     f.get("selector", "")))
                     if answer:
                         if not await _pick_combobox(ctx, loc, answer):
+                            if not f["required"]:
+                                # An optional menu without a matching choice (demographic surveys) is left
+                                # blank: it must not park the whole application.
+                                await loc.fill("")
+                                db.log(f"Left optional menu blank (no matching choice): {label[:80]}", kind="apply")
+                                continue
                             raise NeedsHuman(label, answer, options)
                         filled[label] = answer
                 else:
