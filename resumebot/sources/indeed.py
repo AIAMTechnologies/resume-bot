@@ -5,6 +5,8 @@ import random
 import re
 from urllib.parse import quote_plus
 
+from playwright.async_api import TimeoutError as PlaywrightTimeout
+
 from ..browser import guards
 from ..browser.human import Human
 from ..browser.session import browsers
@@ -41,6 +43,7 @@ class Indeed(Source):
         combos = [(t, p) for t in picks for p in places]
         random.shuffle(combos)
         out: list[JobData] = []
+        seen: set[str] = set()
         views = 0
         async with browsers.page(self.name) as page:
             human = Human(page)
@@ -60,9 +63,17 @@ class Indeed(Source):
                     if not jk:
                         m = re.search(r"jk=([a-f0-9]+)", await link.get_attribute("href") or "")
                         jk = m.group(1) if m else None
-                    if not jk:
+                    if not jk or jk in seen:
                         continue
-                    await human.click(link)
+                    seen.add(jk)
+                    try:
+                        # Result lists carry hidden duplicates of a card; one that can't be brought into view
+                        # used to time out and abort the whole discovery pass.
+                        if not await link.is_visible():
+                            continue
+                        await human.click(link)
+                    except PlaywrightTimeout:
+                        continue
                     await human.pause(1.5, 3.5)
                     views += 1
                     await guards.check_page(page)
