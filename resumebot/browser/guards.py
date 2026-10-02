@@ -35,7 +35,8 @@ TEXT_PATTERNS = [
 # Invisible reCAPTCHA v3 badges are everywhere and harmless; only visible challenges count.
 VISIBLE_CHALLENGE_SELECTORS = [
     "iframe[src*='recaptcha/api2/bframe']", "iframe[title*='challenge' i]",
-    "iframe[src*='hcaptcha.com'][src*='challenge']", "#challenge-stage", "iframe[src*='arkoselabs']",
+    "iframe[src*='hcaptcha.com'][src*='challenge']", "iframe[src*='hcaptcha'][src*='frame=challenge']",
+    "#challenge-stage", "iframe[src*='arkoselabs']",
     "iframe[src*='funcaptcha']", "iframe[src*='challenges.cloudflare.com']",
 ]
 
@@ -47,8 +48,10 @@ async def check_page(page: "Page") -> None:
             raise ChallengeDetected(kind, url)
     for sel in VISIBLE_CHALLENGE_SELECTORS:
         loc = page.locator(sel)
-        if await loc.count() and await loc.first.is_visible():
-            raise ChallengeDetected(f"visible challenge ({sel})", url)
+        # hCaptcha keeps a hidden "checkbox" frame first and shows the puzzle in a later one: check each match.
+        for i in range(min(await loc.count(), 8)):
+            if await loc.nth(i).is_visible():
+                raise ChallengeDetected(f"visible challenge ({sel})", url)
     try:
         body = (await page.locator("body").inner_text(timeout=3000))[:20000]
     except Exception:

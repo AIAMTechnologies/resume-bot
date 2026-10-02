@@ -75,6 +75,9 @@ RULES: list[tuple[str, str]] = [
      r"preferred (work )?(location|city|office)|where would you (like|prefer) to (work|be based)", "__work_location"),
     (r"province|\bstate\b", "contact.province_state"),
     (r"^country", "contact.country"),
+    # "Must be authorized to work … without requiring sponsorship. Yes – I meet this / No – I do not": one
+    # statement to confirm, not the "will you need sponsorship?" question (where your answer is No).
+    (r"authori[sz].{0,160}without .{0,40}sponsor|without .{0,40}sponsor.{0,160}authori[sz]", "__authorized_without_sponsorship"),
     (r"sponsor", "__sponsorship"),
     (r"(legally )?(authori[sz]ed|eligible|permit).{0,40}work", "__authorization"),
     (r"relocat", "work_authorization.willing_to_relocate"),
@@ -128,6 +131,12 @@ def _special(key: str, question: str, job_location: str) -> str:
         return ", ".join(x for x in [_a("contact.city"), _a("contact.province_state")] if x)
     if key == "__full_name":
         return " ".join(x for x in [_a("contact.first_name"), _a("contact.last_name")] if x)
+    if key == "__authorized_without_sponsorship":
+        authorized = _a("work_authorization.united_states" if us else "work_authorization.canada")
+        needs = _a("work_authorization.requires_sponsorship_us" if us else "work_authorization.requires_sponsorship_canada")
+        if not authorized or not needs:
+            return ""
+        return "Yes" if authorized.lower().startswith("y") and needs.lower().startswith("n") else "No"
     if key == "__sponsorship":
         return _a("work_authorization.requires_sponsorship_us" if us else "work_authorization.requires_sponsorship_canada")
     if key == "__authorization":

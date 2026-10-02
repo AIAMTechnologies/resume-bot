@@ -172,3 +172,16 @@ def test_previously_employed_no_picks_the_have_not_option(monkeypatch):
 def test_which_country_will_you_work_from_is_a_work_location_question():
     label = "From which country will you work?Please select CITY and COUNTRY from the options"
     assert from_rules(Field(label)) == "Toronto, ON"
+
+
+def test_authorized_without_sponsorship_statement_is_confirmed_for_canada_and_not_for_the_us():
+    label = ("Applicants must have authorization to work in the jurisdiction where the position is posted, without "
+             "requiring employer sponsorship. By submitting this application, you are affirming that you have or "
+             "reasonably expect to have such work authorization by the expected start date.")
+    options = ["Yes – I confirm I meet the above requirement", "No – I do not meet the above requirement"]
+    f = Field(label, "radio", options, True)
+    assert from_rules(f, job_location="Canada") == options[0]
+    assert from_rules(f, job_location="Toronto, ON") == options[0]
+    assert from_rules(f, job_location="New York, NY, United States") == options[1]
+    # the plain sponsorship question keeps its meaning
+    assert from_rules(Field("Will you require sponsorship?", "radio", ["Yes", "No"]), job_location="Toronto, ON") == "No"

@@ -202,3 +202,16 @@ async def test_ashby_education_block_school_search_and_study_dates(tmp_path, pw_
         await pw.stop()
     assert "Canada" in got["picked"], got           # the Toronto school, chosen from a three-line option
     assert got["dates"] == (["9", "2014"] if start else ["", ""]), got  # never "2 weeks from offer"
+
+
+async def test_puzzle_frame_is_detected_even_when_a_hidden_captcha_frame_comes_first(tmp_path, pw_api):
+    from resumebot.browser import guards
+    pw, ctx = await _ctx(pw_api, tmp_path, """<iframe title="Widget containing checkbox for hCaptcha security challenge"
+        style="display:none"></iframe><p>form</p>
+      <iframe title="Main content of the hCaptcha challenge" width=300 height=300></iframe>""")
+    try:
+        await ctx.page.goto(ctx.job.url)
+        with pytest.raises(guards.ChallengeDetected):
+            await guards.check_page(ctx.page)
+    finally:
+        await pw.stop()
