@@ -75,9 +75,13 @@ def parse_detail(html: str) -> dict:
     }
 
 
+# Postings from the last 30 days: manager-level openings stay up for weeks (was 7 days).
+POSTED_WITHIN = "r2592000"
+
+
 class LinkedIn(Source):
     name = "linkedin"
-    max_details_per_run = 25
+    max_details_per_run = 40
 
     async def _get(self, client: httpx.AsyncClient, url: str, **params) -> str:
         r = await client.get(url, params=params or None)
@@ -108,7 +112,7 @@ class LinkedIn(Source):
             try:
                 cards: list[dict] = []
                 for title, place, extra in self._searches(titles):
-                    html = await self._get(client, SEARCH, keywords=title, location=place, f_TPR="r604800",
+                    html = await self._get(client, SEARCH, keywords=title, location=place, f_TPR=POSTED_WITHIN,
                                            start=0, **extra)
                     cards += [c for c in parse_search(html) if c["id"] not in seen and not seen.add(c["id"])]
                     await asyncio.sleep(random.uniform(4, 10))
