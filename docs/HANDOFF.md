@@ -1,4 +1,4 @@
-# Resume Bot — Handoff (2026-10-02, ~12:45 pm Toronto)
+# Resume Bot — Handoff (2026-10-02, ~3:00 pm Toronto)
 
 Paste the prompt at the bottom into a new Claude Code chat opened in `/Users/ammaralam/Documents/Resume Bot`.
 `CLAUDE.md` in the repo root holds the hard rules for any session; `docs/APPLY_PLAYBOOK.md` holds portal quirks.
@@ -16,31 +16,36 @@ Paste the prompt at the bottom into a new Claude Code chat opened in `/Users/amm
   take-home exercise link; list what was answered).
 
 ## Current focus (config/settings.yaml → targets / matching; needs a bot restart to change)
+Ammar's instruction on 2026-10-02: **reach 20 applications a day; do whatever it takes (screening, filter tweaks,
+resume additions)** within "Canada, management step-up, $150k+".
 - `locations.countries: [Canada]`, `remote_regions: [Canada, North America, Worldwide]` → US roles are rejected,
   any Canadian city/province passes (`engine/geography.py: is_canada_location`).
-- `require_title_keywords: [manager, "head of"]` → title must contain one (checked at screening **and** before
-  applying). `exclude_title_keywords` still drops director / VP / principal / junior titles. "Lead" is not included.
-- `min_salary: 150000` → a posting whose posted range tops out below it is skipped (no posted pay = passes).
-- `focus:` sentence is shown to the AI scorer (people management, Canada, 150k+/200k ideal), so IC and
-  product/program-manager roles score lower.
-- `max_job_age_days: 60`. Search titles (dashboard → Profile → target titles) are 18 manager titles.
-- `config/companies.yaml`: +31 boards of Canadian employers / Canadian hiring (Jobber, Float, Docebo, Benevity,
-  Geotab, StackAdapt, Sophos, Magnet Forensics, Fullscript, PointClickCare, …).
+- `require_title_keywords: [manager, "head of", lead, director, supervisor]` (widened at 13:00 from manager/head of;
+  checked at screening **and** before applying). VP / principal / junior titles stay excluded, plus a list of
+  manager titles outside his field (product, marketing, sales, accounting, legal, …).
+- `min_salary: 150000` → a posting whose posted range tops out below it is skipped (no posted pay = passes). Several
+  LinkedIn manager roles at $110–143k were dropped by this on Oct 2; ask before lowering.
+- `auto_apply_score: 60`, `review_score: 55` (was 70/60), `max_apps_per_company_90d: 3` (was 2).
+- `focus:` sentence is shown to the AI scorer. `max_job_age_days: 60`. 24 manager/lead/director search titles.
+- LinkedIn search covers the last 30 days, 40 postings per run; cards are prepared 45–120 s apart, cap 30/day.
+- `config/companies.yaml`: +31 boards of Canadian employers. In practice the boards yield software
+  engineering-manager roles that score 50–54; **security-manager roles come from LinkedIn (manual cards)**.
+- Master profile: Q4GEMS Senior Manager role now leads with "managed a team of four", "created complete cybersecurity
+  programs for client companies", "worked directly with clients' senior management" (Ammar, chat 2026-10-02).
 - Backups of the previous config: `data/backups/settings-before-canada-manager-focus-20261002.yaml` (+ companies).
-- To widen again: empty `require_title_keywords`, add "United States" back to countries + remote_regions,
-  lower `min_salary`, restart.
 
 ## Current state
 - Bot runs **detached** (`nohup .venv/bin/resumebot run`, parent PID 1, log `data/logs/bot.log`).
   Dashboard: http://127.0.0.1:8765. Automation ON.
 - **Greenhouse is PAUSED** (source pause) because every Greenhouse application needs Ammar's emailed code.
   Resume it (`POST /control/resume/greenhouse` or the dashboard) only when he is at the Mac, and tell him each 🔐.
-- Totals: 37 applied (30 on Oct 1). 91 previously queued jobs (US / non-manager, mostly the other session's bulk
-  approval) were moved to `skipped` with reason "outside your focus…" on Oct 2. Clean DB backup before that:
-  `data/backups/resumebot-before-refocus-20261002.db`.
-- Waiting on Ammar: LinkedIn manual cards (dashboard → Review), Sysdig (Lever, `failed`: hCaptcha after Submit —
-  re-queue when he is at the Mac; the bot now hands the puzzle to him), Perplexity #13876 (needs a real exercise
-  link), Betterment #10800 (interrupted before submitting; safe to re-queue if still wanted — it is a US IC role).
+- Totals at 3 pm Oct 2: 40 applied; **today 3 submitted** (1Password Manager Security IR, Miovision Product Security
+  Lead, Klue Director Enterprise Security & IT) and **16 LinkedIn cards ready for Ammar to submit** (none marked
+  applied yet). Greenhouse is ON (resumed at 12:21) with nothing queued.
+- Waiting on Ammar: the LinkedIn cards; Sophos #14701 (Lever, CAPTCHA timed out — re-queue when he is at the Mac);
+  BeyondTrust #10601 (question: 5+ years owning a vulnerability-management program? — not answered for him);
+  Okta #3482 Manager, Engineering, SecureAI (review, 55, Greenhouse code); Perplexity #13876 (needs a real exercise
+  link). Klue was answered "Yes" to "in the hub 3 days a week" (Vancouver) from his relocation/on-site answers.
 - Desired-salary answer in `config/answers.yaml` is 150000 (CAD and USD); ask before changing it.
 
 ## How applying works

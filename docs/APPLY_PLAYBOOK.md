@@ -165,3 +165,12 @@ unknown state" and the screenshot shows the Security code boxes.
   `min_salary: 150000`, Canada-only locations, 60-day age limit, 31 Canadian boards, manager search titles).
   91 queued jobs outside the focus were skipped; Canadian manager postings already in the database were sent back
   for screening.
+- 2026-10-02 12:20–15:00 (goal: 20 applications today): scoring 3 at a time; threshold 60; cap 3/company; lead /
+  director titles allowed; LinkedIn 30-day search. Fixed along the way: work-authorization *statement* answered with
+  the sponsorship answer ("No – I do not meet" on a Canadian role — Sophos, not submitted); hCaptcha puzzle hidden
+  behind a first hidden frame (hand-off now fires); optional menus with no matching choice no longer park a job
+  (Klue ethnicity); Indeed cards that can't be scrolled into view / description read too early; a receipt email
+  with an "Interview Selection" section was classified as an interview (Klue); same role posted for two cities
+  queued twice (BDO); LinkedIn "session break" stalled card preparation for 40 minutes.
+  Result by 3 pm: 3 submitted (all Ashby), 16 LinkedIn cards prepared, 0 Greenhouse/Lever (those need Ammar at the Mac).
+
