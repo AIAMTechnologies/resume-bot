@@ -77,6 +77,10 @@ class Indeed(Source):
                     await human.pause(1.5, 3.5)
                     views += 1
                     await guards.check_page(page)
+                    try:  # the description pane loads after the click; reading too early saved jobs with no text
+                        await page.locator(DESC).first.wait_for(state="visible", timeout=7000)
+                    except PlaywrightTimeout:
+                        pass
                     desc = await _text(page, DESC)
                     await human.scroll(random.randint(150, 450))
                     location = await _text(card, "[data-testid=text-location], .companyLocation")
