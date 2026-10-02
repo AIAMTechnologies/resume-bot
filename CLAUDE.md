@@ -20,6 +20,7 @@ Only one Claude session drives the bot. Don't start a second copy of the bot, do
 `config/` or the database if another session is already working here — check `docs/HANDOFF.md` and ask the user.
 
 ## Standing rules from Ammar
-- Never apply under $100,000; never apply to Cohere; LinkedIn is assist-only (the bot never signs in).
+- Current focus (2026-10-02): manager-level roles in Canada paying $150k+ (see docs/HANDOFF.md). Never apply to
+  Cohere; LinkedIn is assist-only (the bot never signs in).
 - Human checks (Greenhouse emailed codes, CAPTCHAs) are completed by Ammar, never by the bot or by Claude.
 - Commit as you go; don't push without asking.

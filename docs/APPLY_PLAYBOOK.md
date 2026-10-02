@@ -157,3 +157,11 @@ unknown state" and the screenshot shows the Security code boxes.
   codes. No-code lanes: +ElevenLabs, OpenAI (Manager, Applied AI Architect), Kraken, Plaid → 26 today. Fixed the Ashby
   education block and made the Cohere exclusion real. Ashby/Lever queue is now empty: everything discovered is
   screened; 2,910 Ashby + 360 Lever postings were skipped as older than `max_job_age_days` (21).
+- 2026-10-02 morning: nothing applied overnight (no-code lanes empty, Greenhouse paused). Consolidated the other
+  session's SmartRecruiters/JazzHR/Workable/Recruitee boards (wrong feed fields, API address used as job page, a
+  LinkedIn job lost as "no description"); discovery no longer aborts when one source errors; lanes report their own
+  status.
+- 2026-10-02 ~12:30: **new focus — Canada, manager level, $150k+** (`require_title_keywords`, `focus`,
+  `min_salary: 150000`, Canada-only locations, 60-day age limit, 31 Canadian boards, manager search titles).
+  91 queued jobs outside the focus were skipped; Canadian manager postings already in the database were sent back
+  for screening.
