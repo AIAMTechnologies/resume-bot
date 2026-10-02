@@ -84,6 +84,7 @@ async def discover(source_name: str) -> int:
 # ---------------- filtering & scoring ----------------
 
 _triage_lock = asyncio.Lock()  # automatic screening and "Screen now" never score the same job twice
+SCREEN_PARALLEL = 3
 
 
 def _new_jobs(limit: int) -> list[Job]:
@@ -147,19 +148,32 @@ async def triage_new(limit: int = 25) -> str:
         return "Waiting for AI allowance to reset"
     async with _triage_lock:
         new_jobs = _new_jobs(limit)
-        scored = 0
-        for index, job in enumerate(new_jobs, 1):
-            runtime.update("triage", message=f"Checking {index}/{len(new_jobs)}: #{job.id} {job.title} @ {job.company}",
-                           job_id=job.id)
-            with db.session() as s:
-                current = s.get(Job, job.id)
-            if current is None or current.status != JobStatus.NEW:
-                continue  # screened meanwhile (e.g. "Score now")
-            try:
-                await screen_job(current, f"{index}/{len(new_jobs)}: ")
-            except AIUnavailable:
-                return f"Paused: AI allowance exhausted after {index - 1} job(s)"
-            scored += current.match_score is not None
+        scored = done = 0
+        out_of_ai = False
+        slots = asyncio.Semaphore(SCREEN_PARALLEL)  # an AI score takes ~20-40 s; a few at once keeps the queue fed
+
+        async def one(index: int, job: Job) -> None:
+            nonlocal scored, done, out_of_ai
+            async with slots:
+                if out_of_ai:
+                    return
+                runtime.update("triage", message=f"Checking {index}/{len(new_jobs)}: #{job.id} {job.title} @ {job.company}",
+                               job_id=job.id)
+                with db.session() as s:
+                    current = s.get(Job, job.id)
+                if current is None or current.status != JobStatus.NEW:
+                    return  # screened meanwhile (e.g. "Score now")
+                try:
+                    await screen_job(current, f"{index}/{len(new_jobs)}: ")
+                except AIUnavailable:
+                    out_of_ai = True
+                    return
+                done += 1
+                scored += current.match_score is not None
+
+        await asyncio.gather(*(one(index, job) for index, job in enumerate(new_jobs, 1)))
+        if out_of_ai:
+            return f"Paused: AI allowance exhausted after {done} job(s)"
     return f"Screened {len(new_jobs)} job(s), {scored} scored by AI" if new_jobs else "No new jobs to screen"
 
 
