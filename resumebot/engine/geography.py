@@ -1,4 +1,4 @@
-"""Recognize US ATS locations that omit their country."""
+"""Recognize US and Canadian ATS locations that omit their country."""
 import re
 
 US_STATES = dict(zip(
@@ -20,3 +20,16 @@ def is_us_location(location: str) -> bool:
     # Require a city/state separator to avoid e.g. Georgia (the country).
     states = '|'.join([*US_STATES, *US_STATES.values()])
     return bool(re.search(r',\s*(?:' + states + r')(?:\s+\d{5})?\s*$', location, re.I))
+
+
+CA_PLACES = ("Canada", "Ontario", "Quebec", "Québec", "British Columbia", "Alberta", "Manitoba", "Saskatchewan",
+             "Nova Scotia", "New Brunswick", "Newfoundland", "Prince Edward Island", "Toronto", "GTA", "Vancouver",
+             "Montreal", "Montréal", "Ottawa", "Calgary", "Edmonton", "Waterloo", "Kitchener", "Mississauga",
+             "Winnipeg", "Halifax", "Markham", "Brampton", "Hamilton", "Burnaby", "Guelph", "Oakville", "Vaughan")
+_CA_PLACE_RE = re.compile(r"\b(" + "|".join(re.escape(p) for p in CA_PLACES) + r")\b", re.I)
+# Province codes as written in postings ("Toronto, ON", "Remote - BC"); upper-case only, so the word "on" never counts.
+_CA_PROVINCE_RE = re.compile(r"(?:^|[\s,(/-])(ON|BC|AB|QC|MB|SK|NS|NB|NL|PE)(?=$|[\s,)/])")
+
+
+def is_canada_location(location: str) -> bool:
+    return bool(_CA_PLACE_RE.search(location or "") or _CA_PROVINCE_RE.search(location or ""))

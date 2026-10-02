@@ -83,6 +83,10 @@ class Targets(BaseModel):
     locations: Locations = Field(default_factory=Locations)
     employment_types: list[str] = Field(default_factory=lambda: ["full_time"])
     exclude_title_keywords: list[str] = Field(default_factory=list)
+    # When set, a title must contain one of these (whole words) — e.g. ["manager", "head of"] for a step up.
+    require_title_keywords: list[str] = Field(default_factory=list)
+    # One sentence on what you want next; shown to the AI scorer so off-target roles score lower.
+    focus: str = ""
     exclude_companies: list[str] = Field(default_factory=list)
     min_salary_cad: int | None = None   # legacy name
     min_salary: int | None = None       # skip jobs whose posted pay range tops out below this

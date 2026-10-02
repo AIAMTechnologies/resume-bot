@@ -13,7 +13,7 @@ from ..models import Job, JobStatus, utcnow
 from ..profile import master
 from ..profile.ingest import target_titles
 from ..profile.master import norm
-from .geography import is_us_location
+from .geography import is_canada_location, is_us_location
 
 ACTIVE_STATUSES = [JobStatus.QUEUED, JobStatus.APPLYING, JobStatus.APPLIED, JobStatus.REVIEW, JobStatus.MANUAL]
 REMOTE_RE = re.compile(r"\bremote\b|anywhere|work from home|distributed", re.I)
@@ -24,14 +24,18 @@ def dedupe_key(company: str, title: str) -> str:
     return f"{norm(company)}|{norm(title)}"
 
 
+def _us_wanted(loc) -> bool:
+    return "united states" in [c.lower() for c in loc.countries]
+
+
 def _place_allowed(place: str, loc) -> bool:
     low = place.lower()
     if any(city.split(",")[0].lower() in low for city in loc.cities):
         return True
-    if "united states" in [c.lower() for c in loc.countries] and is_us_location(place):
+    if _us_wanted(loc) and is_us_location(place):
         return True
-    return any(c.lower() in low for c in loc.countries) or bool(
-        re.search(r"\b(canada|ontario|quebec|british columbia|alberta|north america|\bon\b)", low))
+    return any(c.lower() in low for c in loc.countries) or is_canada_location(place) or bool(
+        re.search(r"\bnorth america\b|\bon\b", low))
 
 
 def location_ok(job: Job) -> tuple[bool, str]:
@@ -42,9 +46,13 @@ def location_ok(job: Job) -> tuple[bool, str]:
             return False, "remote not wanted"
         regions = [r.lower() for r in loc.remote_regions]
         restricted = re.search(r"remote\s*[-–(,]\s*([A-Za-z .]+)", job.location or "", re.I)
-        where = restricted.group(1).lower() if restricted else ""
-        if restricted and regions and not any(re.search(rf"\b{re.escape(r)}\b", where)
-                                              for r in regions + ["us", "usa", "ca"]):
+        # "Remote (United States | Canada)" names several places: any one you can work from is enough.
+        # US-only remote roles count only while the United States is one of your countries.
+        where = (job.location or "").lower()
+        if restricted and regions and not (
+                is_canada_location(job.location or "")
+                or any(re.search(rf"\b{re.escape(r)}\b", where)
+                       for r in regions + (["us", "usa", "ca"] if _us_wanted(loc) else []))):
             return False, f"remote restricted to {restricted.group(1).strip()}"
         # "Remote" attached to a specific place (e.g. "London, UK" + remote flag) is usually
         # remote within that country — only accept places you can work from.
@@ -60,9 +68,9 @@ def location_ok(job: Job) -> tuple[bool, str]:
     for city in loc.cities:
         if city.split(",")[0].lower() in low:
             return True, f"city {city}"
-    if "united states" in [c.lower() for c in loc.countries] and is_us_location(job.location or ""):
+    if _us_wanted(loc) and is_us_location(job.location or ""):
         return True, "United States relocation accepted"
-    if any(c.lower() in low for c in loc.countries) or re.search(r"\b(canada|ontario|, on\b)", low):
+    if any(c.lower() in low for c in loc.countries) or is_canada_location(job.location or ""):
         return True, "country match"
     return False, f"location {job.location}"
 
@@ -89,6 +97,12 @@ def title_ok(title: str, targets: list[str], keywords: list[str] | None = None) 
     return False
 
 
+def level_ok(title: str) -> bool:
+    """targets.require_title_keywords (e.g. manager, head of): the title must contain one, as whole words."""
+    required = settings().targets.require_title_keywords
+    return not required or any(re.search(rf"\b{re.escape(norm(k))}\b", norm(title)) for k in required if norm(k))
+
+
 def salary_ok(job: Job) -> tuple[bool, str]:
     from .salary import below_floor
     floor = settings().targets.min_salary or settings().targets.min_salary_cad
@@ -104,6 +118,8 @@ def prefilter(job: Job) -> tuple[bool, str]:
             return False, f"excluded keyword '{kw.strip()}'"
     if norm(job.company) in {norm(c) for c in t.exclude_companies}:
         return False, "excluded company"
+    if not level_ok(job.title):
+        return False, f"not the level you want ({' / '.join(t.require_title_keywords)})"
     if job.posted_at and job.posted_at < utcnow() - timedelta(days=settings().matching.max_job_age_days):
         return False, "too old"
     if not title_ok(job.title, target_titles(), t.title_keywords):
@@ -148,6 +164,7 @@ def candidate_logistics() -> str:
         f"US visa route: {custom.get('Please describe your visa or work authorization status', '')}",
         f"Relocation: {wa.get('relocation_details') or wa.get('willing_to_relocate', '')}",
         f"Open to remote/hybrid/on-site: {lg.get('open_to_remote', '')}/{lg.get('open_to_hybrid', '')}/{lg.get('open_to_onsite', '')}",
+        f"What the candidate is looking for (score roles that are not this lower): {settings().targets.focus}",
     ]
     return "CANDIDATE LOGISTICS:\n" + "\n".join(line for line in lines if not line.endswith(": "))
 

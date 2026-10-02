@@ -92,6 +92,8 @@ class LinkedIn(Source):
         if loc.remote:
             places.append(("Canada", {"f_WT": "2"}))
         places += [(c.replace(", ON", ", Ontario, Canada"), {}) for c in loc.cities[:1]]
+        if any(c.lower() == "canada" for c in loc.countries):
+            places.append(("Canada", {}))  # on-site and hybrid roles anywhere in the country
         picks = random.sample(titles, k=min(3, len(titles))) if titles else ["security analyst"]
         combos = [(t, p, e) for t in picks for p, e in places]
         random.shuffle(combos)

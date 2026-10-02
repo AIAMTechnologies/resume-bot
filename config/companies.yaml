@@ -57,12 +57,28 @@ greenhouse:
   - stripe
   - databricks
   - figma
+  # Canadian employers / Canadian hiring (added 2026-10-02 for the Canada manager focus)
+  - geotab
+  - hootsuite
+  - d2l
+  - later
+  - samsara
+  - stackadapt
 lever:
   - anchorage
   - sysdig
   - palantir
   - hive
   - outreach
+  # Canadian employers / Canadian hiring (added 2026-10-02 for the Canada manager focus)
+  - achievers
+  - fullscript
+  - magnetforensics
+  - mistplay
+  - pointclickcare
+  - sophos
+  - wattpad
+  - waveapps
 smartrecruiters:
   # slug = companyIdentifier from careers.smartrecruiters.com/{slug}
   []
@@ -115,3 +131,20 @@ ashby:
   - posthog
   - chalk
   - reflectionai
+  # Canadian employers / Canadian hiring (added 2026-10-02 for the Canada manager focus)
+  - benevity
+  - clearco
+  - docebo
+  - float
+  - hopper
+  - jane
+  - jobber
+  - klue
+  - loopio
+  - miovision
+  - neofinancial
+  - nylas
+  - procurify
+  - trulioo
+  - thinkific
+  - rewind

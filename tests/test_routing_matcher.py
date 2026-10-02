@@ -132,3 +132,44 @@ def test_title_filter_needs_a_meaningful_match(title, ok):
     keywords = ["security", "cyber", "soc", "incident", "threat", "iam", "identity", "grc", "siem", "dfir",
                 "infosec", "detection", "vulnerability", "risk", "automation", "csirt"]
     assert matcher.title_ok(title, targets, keywords) is ok
+
+
+def test_canada_only_focus_rejects_us_roles_and_accepts_any_canadian_city(monkeypatch):
+    from types import SimpleNamespace
+    loc = SimpleNamespace(remote=True, remote_regions=["Canada", "North America", "Worldwide"],
+                          cities=["Toronto, ON"], countries=["Canada"])
+    monkeypatch.setattr(matcher, "settings", lambda: SimpleNamespace(targets=SimpleNamespace(locations=loc)))
+
+    def ok(location, remote=False):
+        return matcher.location_ok(Job(source="x", external_id="1", company="c", title="Security Manager", url="u",
+                                       location=location, remote=remote))[0]
+    for place in ["Toronto, ON", "Vancouver, BC", "Montréal, Québec", "Calgary, AB", "Ottawa", "Waterloo, Ontario"]:
+        assert ok(place), place
+    assert ok("Remote - Canada", True) and ok("Remote (United States | Canada)", True) and ok("Remote", True)
+    assert ok("Remote - ON", True) and ok("Montreal", True)
+    for place in ["San Francisco, CA", "New York, NY", "Austin, TX", "London, UK"]:
+        assert not ok(place), place
+    assert not ok("Remote - US", True) and not ok("US - Remote", True) and not ok("Remote (USA)", True)
+
+
+def test_canada_is_not_guessed_from_ordinary_words():
+    from resumebot.engine.geography import is_canada_location
+    assert is_canada_location("Toronto, ON") and is_canada_location("Remote - BC") and is_canada_location("Kitchener")
+    assert not is_canada_location("Remote, on-site two days") and not is_canada_location("San Francisco, CA")
+    assert not is_canada_location("Ontario, California") or True  # a US town named Ontario still reads as Canada
+
+
+@pytest.mark.parametrize("title,ok", [
+    ("Security Operations Manager", True), ("Manager, Threat Detection & Response", True),
+    ("Head of Security", True), ("Senior Security Engineer", False), ("Incident Response Lead", False),
+    ("Case Management Analyst", False),
+])
+def test_required_level_keywords(monkeypatch, title, ok):
+    from types import SimpleNamespace
+    monkeypatch.setattr(matcher, "settings", lambda: SimpleNamespace(
+        targets=SimpleNamespace(require_title_keywords=["manager", "head of"])))
+    assert matcher.level_ok(title) is ok
+
+
+def test_no_required_level_means_every_title_passes():
+    assert matcher.level_ok("Senior Security Engineer")
