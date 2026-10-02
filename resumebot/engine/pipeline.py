@@ -500,7 +500,7 @@ def ai_waiting() -> bool:
     return bool(until) and datetime.fromisoformat(until) > utcnow()
 
 
-async def tick_source(source_name: str) -> str:
+async def tick_source(source_name: str, worker: str = "") -> str:
     """One scheduler step for a source. Returns what it did (for logs/tests)."""
     if ai_waiting():
         return "wait: AI quota cooldown"
@@ -533,7 +533,7 @@ async def tick_source(source_name: str) -> str:
             gate.record_action()
             return f"browsed #{d.id}"
     from . import runtime
-    runtime.update(f"apply:{source_name}", message=f"Preparing and applying: #{job.id} {job.title} @ {job.company}", job_id=job.id)
+    runtime.update(worker or f"apply:{source_name}", message=f"Preparing and applying: #{job.id} {job.title} @ {job.company}", job_id=job.id)
     await apply_job(job)
     gate.record_action()
     return f"#{job.id}: {job.status} — {job.status_reason}"

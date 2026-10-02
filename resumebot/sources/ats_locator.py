@@ -1,7 +1,7 @@
 """Find a LinkedIn "apply on company site" job on the company's own ATS board.
 
-Guesses the board slug from the company name, fetches Greenhouse/Lever/Ashby boards through
-their public APIs (cached per company), and fuzzy-matches the title. A match means the bot can
+Guesses the board slug from the company name, fetches the company's board (Greenhouse, Ashby, Lever,
+SmartRecruiters, Workable, Recruitee, JazzHR) through its public feed (cached per company), and fuzzy-matches the title. A match means the bot can
 apply on the company's own form with no LinkedIn involvement.
 """
 from __future__ import annotations
@@ -72,6 +72,9 @@ async def locate(client: httpx.AsyncClient, job: JobData) -> JobData | None:
         best = max(jobs, key=lambda j: _title_match(j.title, job.title))
         if _title_match(best.title, job.title) >= 0.85 and _location_ok(best.location, job.location):
             best.company = job.company
+            # Some boards list jobs without their text (JazzHR, SmartRecruiters): keep what LinkedIn showed,
+            # or the job would be dropped as "no description" on both sides.
+            best.description = best.description or job.description
             return best
         return None  # right board, job not listed there (yet)
     db.kv_set(cache_key, "none")

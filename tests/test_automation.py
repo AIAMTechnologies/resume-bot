@@ -183,3 +183,36 @@ async def test_screening_prioritizes_target_keywords(monkeypatch):
     monkeypatch.setattr(pipeline.matcher, 'prefilter', prefilter)
     await pipeline.triage_new(limit=1)
     assert seen == [priority.id]
+
+
+async def test_one_failing_source_does_not_stop_discovery_of_the_others(monkeypatch):
+    async def once(name, run, interval):
+        await run()
+    monkeypatch.setattr(scheduler, '_guard', once)
+    tried = []
+
+    async def discover(name):
+        tried.append(name)
+        if len(tried) == 1:
+            raise TimeoutError('Locator.scroll_into_view_if_needed: Timeout 30000ms exceeded.')
+    monkeypatch.setattr(pipeline, 'discover', discover)
+    monkeypatch.setattr(scheduler, 'BROWSER_SOURCES', set())
+    with db.session() as s:
+        from resumebot.models import SourceState
+        for st in s.exec(db.select(SourceState)):
+            st.last_discover_at, st.paused = None, False
+            s.add(st)
+        s.commit()
+    await scheduler.discovery_loop()
+    assert len(tried) > 1
+
+
+async def test_each_parallel_lane_reports_under_its_own_worker_name(monkeypatch):
+    names = []
+
+    async def once(name, run, interval):
+        names.append(name)
+    monkeypatch.setattr(scheduler, '_guard', once)
+    await scheduler.source_loop('ashby')
+    await scheduler.source_loop('ashby', 2)
+    assert names == ['apply:ashby', 'apply:ashby:3']

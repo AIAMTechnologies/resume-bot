@@ -58,7 +58,13 @@ async def discovery_loop():
                 if not d.ok and d.reason not in ("waiting (human gap)",) and "cap" not in d.reason:
                     continue
             runtime.update("discovery", message=f"Finding jobs on {name}")
-            await pipeline.discover(name)
+            try:
+                await pipeline.discover(name)
+            except asyncio.CancelledError:
+                raise
+            except Exception as e:  # noqa: BLE001 — one source's bad day must not skip the others
+                db.log(f"Discovery failed on {name}: {type(e).__name__}: {redact(str(e))[:200]}", level="warning",
+                       source=name, kind="discover")
     await _guard("discovery", run, 300)
 
 
@@ -70,12 +76,15 @@ async def triage_loop():
     await _guard("triage", run, 60)
 
 
-async def source_loop(name: str):
+async def source_loop(name: str, lane: int = 0):
+    # Each parallel lane reports under its own name (apply:ashby, apply:ashby:2, …) on the dashboard.
+    worker = f"apply:{name}" + (f":{lane + 1}" if lane else "")
+
     async def run():
         if db.kv_get("global_pause"):
             return "Global pause is on"
-        return await pipeline.tick_source(name)
-    await _guard(f"apply:{name}", run, 30)
+        return await (pipeline.tick_source(name, worker) if lane else pipeline.tick_source(name))
+    await _guard(worker, run, 30)
 
 
 async def inbox_loop():
@@ -148,7 +157,7 @@ def _automation_tasks() -> list[asyncio.Task]:
             # a job is claimed in SQLite before any await, so two lanes never take the same one).
             lanes = PORTAL_LANES if name in pipeline.BRISK_SOURCES - SINGLE_LANE_SOURCES else 1
             for lane in range(lanes):
-                tasks.append(asyncio.create_task(source_loop(name), name=f"apply:{name}" + (f":{lane + 1}" if lane else "")))
+                tasks.append(asyncio.create_task(source_loop(name, lane), name=f"apply:{name}" + (f":{lane + 1}" if lane else "")))
     return tasks
 
 

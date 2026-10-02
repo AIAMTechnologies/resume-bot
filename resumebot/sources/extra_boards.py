@@ -7,15 +7,14 @@ the same pipeline: multi-lane parallel tabs, pacing, review, etc.
 """
 from __future__ import annotations
 
-import asyncio
+import html
 import re
 from datetime import datetime, timezone
 
 import httpx
 
-from .. import db
-from .ats_boards import _BoardSource, dismiss_cookies, CLOSED_RE, CLOSED_URL_RE
-from .base import ApplyContext, ApplyResult, JobData, ManualRequired, PostingClosed, strip_html
+from .ats_boards import _BoardSource, dismiss_cookies
+from .base import ApplyContext, ApplyResult, JobData, strip_html
 from .forms import click_button, fill_form, page_has_text
 
 
@@ -34,6 +33,14 @@ def _iso_ts(value) -> datetime | None:
 def _loc_str(loc: dict) -> str:
     parts = [loc.get("city", ""), loc.get("region", ""), loc.get("country", "")]
     return ", ".join(p for p in parts if p)
+
+
+def _wanted(title: str) -> bool:
+    """Would this title survive the title filter? (Only those are worth a per-job detail request.)"""
+    from ..config import settings
+    from ..engine.matcher import title_ok
+    from ..profile.ingest import target_titles
+    return title_ok(title, target_titles(), settings().targets.title_keywords)
 
 
 # ── SmartRecruiters ──────────────────────────────────────────────────────
@@ -62,19 +69,26 @@ class SmartRecruiters(_BoardSource):
             for j in data.get("content", []):
                 loc = j.get("location") or {}
                 company_name = (j.get("company") or {}).get("name", slug.replace("-", " ").title())
-                posting_id = j.get("uuid") or j.get("id", "")
+                posting_id = j.get("id", "")
                 toe = j.get("typeOfEmployment") or {}
+                # The list has no posting text and its "ref" is an API address, not a page. The public page
+                # is jobs.smartrecruiters.com/{slug}/{id}; the text comes from the posting's own endpoint,
+                # fetched only for titles that can pass the title filter (boards run to thousands of jobs).
+                page = f"https://jobs.smartrecruiters.com/{slug}/{posting_id}"
+                description = ""
+                if posting_id and _wanted(j.get("name", "")):
+                    description, page = await self._details(client, slug, posting_id, page)
                 out.append(JobData(
                     source=self.name,
-                    external_id=f"{slug}:{posting_id}",
+                    external_id=f"{slug}:{j.get('uuid') or posting_id}",
                     company=company_name,
                     title=j.get("name", ""),
-                    url=j.get("ref", f"https://careers.smartrecruiters.com/{slug}/{posting_id}"),
-                    apply_url=j.get("applyUrl", ""),
-                    location=_loc_str(loc),
+                    url=page,
+                    apply_url=page,
+                    location=loc.get("fullLocation") or _loc_str(loc),
                     remote=bool(loc.get("remote")),
                     employment_type=toe.get("label", ""),
-                    description="",  # list endpoint doesn't include full description
+                    description=description,
                     posted_at=_iso_ts(j.get("releasedDate")),
                 ))
             total = data.get("totalFound", 0)
@@ -83,10 +97,25 @@ class SmartRecruiters(_BoardSource):
                 break
         return out
 
+    async def _details(self, client: httpx.AsyncClient, slug: str, posting_id: str, page: str) -> tuple[str, str]:
+        try:
+            r = await client.get(f"https://api.smartrecruiters.com/v1/companies/{slug}/postings/{posting_id}")
+            r.raise_for_status()
+            d = r.json()
+        except Exception:  # noqa: BLE001 — a job without text is skipped by screening; the rest still load
+            return "", page
+        sections = (d.get("jobAd") or {}).get("sections") or {}
+        text = "\n\n".join(strip_html((sections.get(k) or {}).get("text", ""))
+                           for k in ("jobDescription", "qualifications", "additionalInformation"))
+        return text.strip(), d.get("postingUrl") or page
+
     async def apply(self, ctx: ApplyContext) -> ApplyResult:
         url = ctx.job.apply_url or ctx.job.url
-        # SmartRecruiters apply URLs redirect to the career page with the form.
         await self._open_and_read(ctx, url)
+        # The posting page shows the description; its "I'm interested" button opens the form.
+        if not await page_has_text(ctx, r"resume|first name|full name", timeout=3):
+            await click_button(ctx, "i.m interested", "apply now", "^apply$")
+            await ctx.human.pause(1.5, 3)
         # SmartRecruiters forms live inside a container with role "main" or a form tag.
         answers = await fill_form(ctx, "form, [role=main]")
         res = await self._submit_and_confirm(
@@ -121,7 +150,9 @@ class JazzHR(_BoardSource):
     """JazzHR (applytojob.com): HTML career-page scrape for discovery, browser for applying.
 
     Discovery:  Fetch ``https://{slug}.applytojob.com`` and parse job links from the
-                server-rendered HTML.  No JSON API is publicly available.
+                server-rendered HTML.  No JSON API is publicly available, and the list carries no job
+                text — so a board polled from companies.yaml is skipped as "no description". JazzHR jobs
+                work when they come from a LinkedIn posting (ats_locator keeps LinkedIn's description).
     Apply:      Individual job pages at ``/apply/{shortcode}`` have clean HTML forms.
                 No CAPTCHA.
     """
@@ -148,7 +179,7 @@ class JazzHR(_BoardSource):
                 source=self.name,
                 external_id=f"{slug}:{shortcode}",
                 company=company,
-                title=title.strip(),
+                title=html.unescape(title).strip(),
                 url=job_url,
                 apply_url=job_url,
                 location=location,
@@ -176,35 +207,36 @@ class JazzHR(_BoardSource):
 class Workable(_BoardSource):
     """Workable (apply.workable.com): public widget JSON API for discovery, browser for applying.
 
-    Discovery:  GET https://apply.workable.com/api/v1/widget/accounts/{slug}
+    Discovery:  GET https://apply.workable.com/api/v1/widget/accounts/{slug}?details=true
                 No auth.  Returns JSON with all active job postings.
-    Apply:      Job pages at ``https://apply.workable.com/{slug}/j/{shortcode}/``
-                have clean HTML forms — Playwright-friendly, no aggressive anti-bot.
+    Apply:      Job pages at ``https://apply.workable.com/{slug}/j/{shortcode}/``. If the form shows a
+                CAPTCHA after Submit, it is handed to you like on the other portals (never solved).
     """
     name = "workable"
 
     async def _fetch_board(self, client: httpx.AsyncClient, slug: str) -> list[JobData]:
-        r = await client.get(f"https://apply.workable.com/api/v1/widget/accounts/{slug}")
+        # details=true adds each job's description; without it every job is skipped as "no description".
+        r = await client.get(f"https://apply.workable.com/api/v1/widget/accounts/{slug}", params={"details": "true"})
         r.raise_for_status()
         data = r.json()
-        company = slug.replace("-", " ").title()
+        company = data.get("name") or slug.replace("-", " ").title()
         out: list[JobData] = []
         for j in data.get("jobs", []):
-            loc = j.get("location", "")
             shortcode = j.get("shortcode", "")
-            job_url = j.get("url", f"https://apply.workable.com/{slug}/j/{shortcode}/")
+            job_url = j.get("url") or f"https://apply.workable.com/{slug}/j/{shortcode}/"
+            # The feed gives city / state / country and a "telecommuting" flag (no single location field).
+            location = ", ".join(x for x in (j.get("city"), j.get("state"), j.get("country")) if x)
             out.append(JobData(
                 source=self.name,
                 external_id=f"{slug}:{shortcode}",
                 company=company,
                 title=j.get("title", ""),
                 url=job_url,
-                apply_url=job_url,
-                location=loc if isinstance(loc, str) else (loc.get("city", "") if isinstance(loc, dict) else ""),
-                remote=j.get("workplace", "").lower() == "remote" or (
-                    isinstance(loc, str) and "remote" in loc.lower()),
-                employment_type=j.get("type", ""),
-                description=j.get("description", ""),
+                apply_url=j.get("application_url") or job_url,
+                location=location,
+                remote=bool(j.get("telecommuting")),
+                employment_type=j.get("employment_type", ""),
+                description=strip_html(j.get("description", "")),
                 posted_at=_iso_ts(j.get("published_on") or j.get("created_at")),
             ))
         return out
