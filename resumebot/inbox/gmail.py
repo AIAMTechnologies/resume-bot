@@ -27,10 +27,13 @@ RULES = [
                                     r"(forward )?with other|not selected|position has been filled|regret to inform", re.I)),
     (AppStatus.ASSESSMENT, re.compile(r"assessment|coding (challenge|exercise)|take-?home|hackerrank|codesignal|"
                                       r"codility|testgorilla", re.I)),
-    (AppStatus.INTERVIEW, re.compile(r"schedule (a|an|your) (call|interview|chat)|interview|calendly\.com|"
-                                     r"availability for|next steps? .{0,40}(call|chat)", re.I)),
-    (AppStatus.CONFIRMED, re.compile(r"thank(s| you) for (applying|your application|your interest)|"
-                                     r"received your application|application (was )?received", re.I)),
+    # An invitation, not the word: receipts often describe the process ("Interview selection: we'll be in touch if…").
+    (AppStatus.INTERVIEW, re.compile(r"schedule (a|an|your) (call|interview|chat)|calendly\.com|availability for|"
+                                     r"next steps? .{0,40}(call|chat)|(invite|like) you to (an? )?(\w+ )?interview|"
+                                     r"interview (invitation|request|with)|book (a|an|your) (time|slot|interview)", re.I)),
+    (AppStatus.CONFIRMED, re.compile(r"thank(s| you) for (applying|your application|your interest|taking the time to apply)|"
+                                     r"received your application|application (was |has been )?received|"
+                                     r"got your application|your application is in\b", re.I)),
 ]
 
 # Receipt emails often explain what would happen *if* a candidate is not selected.

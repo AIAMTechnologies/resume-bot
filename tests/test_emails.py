@@ -41,3 +41,16 @@ async def test_application_receipt_with_future_rejection_boilerplate_is_confirme
     status, _ = await gmail.classify(subject, body)
     assert status == AppStatus.CONFIRMED
     assert gmail._rule_class(subject, body) == AppStatus.CONFIRMED
+
+
+async def test_receipt_that_describes_the_interview_process_is_a_confirmation_not_an_interview():
+    from resumebot.inbox import gmail
+    from resumebot.models import AppStatus
+    body = ("Ammar your application is in! Thanks for taking the time to apply for the Director, Enterprise Security & IT "
+            "position at Klue. Review Process: all of our applications are reviewed by humans. Interview Selection: our "
+            "team will review your application and be in touch soon if we think your skills could be a match.")
+    status, _ = await gmail.classify("Klue | We've got your application! Here's what to expect", body)
+    assert status == AppStatus.CONFIRMED
+    status, _ = await gmail.classify("Interview invitation - Security Manager", "We'd like to invite you to an interview. "
+                                     "Please book a time: https://calendly.com/acme/30min")
+    assert status == AppStatus.INTERVIEW
