@@ -310,7 +310,9 @@ async def handle_challenge(source_name: str, e: guards.ChallengeDetected, job: J
         job.status, job.status_reason = JobStatus.MANUAL, f"{e.kind}"
         db.save(job)
         await review.manual_review(job, f"{e.kind} during application")
-    await browsers.close()
+    from ..browser.session import OWN_TAB_SOURCES
+    if source_name not in OWN_TAB_SOURCES:
+        await browsers.close()  # the shared, signed-in tab: start clean. Portal tabs: other lanes keep their forms.
 
 
 async def handle_logged_out(source_name: str) -> None:

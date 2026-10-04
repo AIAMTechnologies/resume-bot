@@ -239,3 +239,18 @@ async def test_optional_menu_without_a_matching_choice_is_left_blank_not_parked(
             assert await ctx.page.input_value("#eth") == "" and await ctx.page.input_value("#n") == "Ada Lovelace"
     finally:
         await pw.stop()
+
+
+async def test_security_job_text_about_suspicious_activity_is_not_a_challenge(tmp_path, pw_api):
+    from resumebot.browser import guards
+    pw, ctx = await _ctx(pw_api, tmp_path, "<h1>Head of Detection and Response</h1><p>Our mission is to protect "
+                         "financial infrastructure by detecting and responding to suspicious activity and unusual activity "
+                         "across the company.</p>")
+    try:
+        await ctx.page.goto(ctx.job.url)
+        await guards.check_page(ctx.page)  # no ChallengeDetected
+        await ctx.page.set_content("<p>We've detected unusual activity from your network. Please verify.</p>")
+        with pytest.raises(guards.ChallengeDetected):
+            await guards.check_page(ctx.page)
+    finally:
+        await pw.stop()

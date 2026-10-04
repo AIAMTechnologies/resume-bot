@@ -26,7 +26,11 @@ URL_PATTERNS = [
     (re.compile(r"challenges\.cloudflare\.com|/cdn-cgi/challenge"), "cloudflare challenge"),
 ]
 TEXT_PATTERNS = [
-    (re.compile(r"unusual activity|suspicious activity", re.I), "unusual activity warning"),
+    # Phrased as a warning about *this visitor*: a security job description talks about "detecting suspicious
+    # activity" all day long and must not trip this (Plaid, Head of Detection and Response).
+    (re.compile(r"(we('ve| have) (detected|noticed)|detected) (unusual|suspicious) (activity|traffic)|"
+                r"(unusual|suspicious) (activity|traffic) (from|on) your (account|network|computer|device|connection)|"
+                r"(unusual|suspicious) activity has been detected", re.I), "unusual activity warning"),
     (re.compile(r"verify (that )?you('| a)re (a )?human|are you a robot", re.I), "human verification"),
     (re.compile(r"let'?s do a quick security check|security verification", re.I), "security check"),
     (re.compile(r"your account has been (restricted|temporarily limited)", re.I), "account restricted"),
