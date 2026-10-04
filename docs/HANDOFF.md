@@ -43,9 +43,9 @@ resume additions)** within "Canada, management step-up, $150k+".
   Audit. Resume Greenhouse only when Ammar is at the Mac; **never restart the bot while a 🔐 hand-off is open** — the
   restart scripts' drain loop must abort, not proceed, if a job is still `applying` after the wait.
 - **Indeed PAUSED** (Ammar: "its not letting us bypass it" — bot check in the browser).
-- Totals: 52 applied all-time. Oct 3: **7 submitted** (Okta, BeyondTrust, Figma, Vanta, Stedi, LangChain, OpenAI GRC
-  Program Manager). Oct 2: 3 (1Password, Miovision, Klue). **~37 LinkedIn manual cards are pending** — none marked
-  applied by Ammar yet (Oct 2 batch of 23 + Oct 3 batch of ~14: Qnity, StoneX, DTCC, W. R. Grace, Waldinger, FGCU,
+- Totals: 47 applied all-time. Oct 3: **7 submitted** (Okta, BeyondTrust, Figma, Vanta, Stedi, LangChain, OpenAI GRC
+  Program Manager). Oct 2: 3 (1Password, Miovision, Klue). **51 LinkedIn manual cards are pending in total** — none marked
+  applied by Ammar yet (incl. Oct 2 batch of 23 + Oct 3 batch of 14: Qnity, StoneX, DTCC, W. R. Grace, Waldinger, FGCU,
   Plaid, CSA, Fidelity Canada, Greenhouse Software, SparkHouse, First American, Deloitte, Manulife).
 - Review (55–58, Ammar's call): Anthropic IR Manager Privacy + TPM Security, BMO, Oncor, Scotiabank Cloud Security,
   EY AI/ML Manager, Relay, OpenAI Cyber Operations Lead (parked on "I personally completed this application"
