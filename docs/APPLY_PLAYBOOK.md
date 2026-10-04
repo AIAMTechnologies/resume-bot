@@ -173,4 +173,10 @@ unknown state" and the screenshot shows the Security code boxes.
   with an "Interview Selection" section was classified as an interview (Klue); same role posted for two cities
   queued twice (BDO); LinkedIn "session break" stalled card preparation for 40 minutes.
   Result by 3 pm: 3 submitted (all Ashby), 16 LinkedIn cards prepared, 0 Greenhouse/Lever (those need Ammar at the Mac).
+- 2026-10-03 evening (Ammar at the Mac): Greenhouse resumed; Okta + BeyondTrust went through **without** a code; Figma,
+  Vanta, Stedi, LangChain, OpenAI GRC applied on Ashby/Greenhouse. US re-added to the focus → 446 US manager/lead
+  postings re-screened; LinkedIn weekend cap (4!) and 8–21 active hours lifted so cards flow at night. Fixed: the
+  challenge guard tripped on a security posting's own text ("detecting suspicious activity" — Plaid) and closed every
+  tab; the screen-now loop stopped on a false "no progress" while discovery kept adding jobs. Lesson: a restart while
+  🔐 hand-offs are open kills them (Anthropic ×2) — drain loops must abort instead. Indeed paused (bot check).
 

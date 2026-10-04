@@ -1,4 +1,4 @@
-# Resume Bot — Handoff (2026-10-02, ~5:20 pm Toronto)
+# Resume Bot — Handoff (2026-10-04, ~midnight Toronto)
 
 Paste the prompt at the bottom into a new Claude Code chat opened in `/Users/ammaralam/Documents/Resume Bot`.
 `CLAUDE.md` in the repo root holds the hard rules for any session; `docs/APPLY_PLAYBOOK.md` holds portal quirks.
@@ -34,21 +34,26 @@ resume additions)** within "Canada, management step-up, $150k+".
   programs for client companies", "worked directly with clients' senior management" (Ammar, chat 2026-10-02).
 - Backups of the previous config: `data/backups/settings-before-canada-manager-focus-20261002.yaml` (+ companies).
 
-## Current state
-- Bot runs **detached** (`nohup .venv/bin/resumebot run`, parent PID 1, log `data/logs/bot.log`).
-  Dashboard: http://127.0.0.1:8765. Automation ON.
-- **Greenhouse is PAUSED** (source pause) because every Greenhouse application needs Ammar's emailed code.
-  Resume it (`POST /control/resume/greenhouse` or the dashboard) only when he is at the Mac, and tell him each 🔐.
-- Totals at 5:20 pm Oct 2: 40 applied; **today 3 submitted** (1Password Manager Security IR, Miovision Product
-  Security Lead, Klue Director Enterprise Security & IT) and **23 LinkedIn manager/lead/director cards ready for
-  Ammar to submit** (none marked applied yet; LinkedIn card cap 30/day reached). Queued for tomorrow's cards: PwC
-  Canada Cyber Generalist Manager, RBC Manager Technology Risk Governance, CSA Manager IT GRC and Security.
-  Greenhouse is ON with nothing queued; automatic lanes (Ashby/Lever/Greenhouse) are empty.
-- Waiting on Ammar: the LinkedIn cards; Sophos #14701 (Lever, CAPTCHA timed out — re-queue when he is at the Mac);
-  BeyondTrust #10601 (question: 5+ years owning a vulnerability-management program? — not answered for him);
-  Okta #3482 Manager, Engineering, SecureAI (review, 55, Greenhouse code); Perplexity #13876 (needs a real exercise
-  link). Klue was answered "Yes" to "in the hub 3 days a week" (Vancouver) from his relocation/on-site answers.
-- Desired-salary answer in `config/answers.yaml` is 150000 (CAD and USD); ask before changing it.
+## Current state (Oct 3 → Oct 4, midnight)
+- Bot runs **detached** (`nohup .venv/bin/resumebot run`, log `data/logs/bot.log`). Dashboard http://127.0.0.1:8765.
+- **Focus now includes the United States** (Ammar, Oct 3: "US roles are not outside of focus") — countries/remote_regions
+  include United States; LinkedIn also searches remote US roles. Manager/lead/director titles, $150k floor unchanged.
+- **Greenhouse PAUSED** (three Anthropic code hand-offs timed out late Oct 3). Queued there: Anthropic ×3 (Safeguards
+  Enforcement Lead, Incident Manager D&R, Engineering Manager GRC Platform), Datadog Engineering Manager I Commercial
+  Audit. Resume Greenhouse only when Ammar is at the Mac; **never restart the bot while a 🔐 hand-off is open** — the
+  restart scripts' drain loop must abort, not proceed, if a job is still `applying` after the wait.
+- **Indeed PAUSED** (Ammar: "its not letting us bypass it" — bot check in the browser).
+- Totals: 52 applied all-time. Oct 3: **7 submitted** (Okta, BeyondTrust, Figma, Vanta, Stedi, LangChain, OpenAI GRC
+  Program Manager). Oct 2: 3 (1Password, Miovision, Klue). **~37 LinkedIn manual cards are pending** — none marked
+  applied by Ammar yet (Oct 2 batch of 23 + Oct 3 batch of ~14: Qnity, StoneX, DTCC, W. R. Grace, Waldinger, FGCU,
+  Plaid, CSA, Fidelity Canada, Greenhouse Software, SparkHouse, First American, Deloitte, Manulife).
+- Review (55–58, Ammar's call): Anthropic IR Manager Privacy + TPM Security, BMO, Oncor, Scotiabank Cloud Security,
+  EY AI/ML Manager, Relay, OpenAI Cyber Operations Lead (parked on "I personally completed this application"
+  certification — not answered for him; OpenAI is also at its 3-per-90-days cap), Perplexity (exercise link).
+- Sophos #14701 (Lever): CAPTCHA hand-off failed twice; make it a manual card if still wanted.
+- Known hazard: the Claude session's folder access (and a bot started from it) intermittently gets "Operation not
+  permitted" for ~1–5 min → three tailoring failures on Oct 3 (re-queued, fine afterwards). Launching the bot from
+  Terminal.app via osascript timed out (automation permission) — ask Ammar to start it from his own Terminal if it recurs.
 
 ## How applying works
 - Portals (Greenhouse, Ashby, Lever + SmartRecruiters, JazzHR, Workable, Recruitee) run **3 parallel lanes** each,
