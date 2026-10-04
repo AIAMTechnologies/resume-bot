@@ -64,6 +64,10 @@ greenhouse:
   - later
   - samsara
   - stackadapt
+  # added 2026-10-03 (Canadian postings, incl. EQ Bank security managers)
+  - clutch
+  - flipp
+  - kaseya
 lever:
   - anchorage
   - sysdig
@@ -79,6 +83,9 @@ lever:
   - sophos
   - wattpad
   - waveapps
+  # added 2026-10-03 (Canadian postings, incl. EQ Bank security managers)
+  - eqbank
+  - cyderes
 smartrecruiters:
   # slug = companyIdentifier from careers.smartrecruiters.com/{slug}
   []
