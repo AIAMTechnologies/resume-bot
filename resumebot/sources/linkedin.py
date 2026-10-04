@@ -81,7 +81,7 @@ POSTED_WITHIN = "r2592000"
 
 class LinkedIn(Source):
     name = "linkedin"
-    max_details_per_run = 40
+    max_details_per_run = 60
 
     async def _get(self, client: httpx.AsyncClient, url: str, **params) -> str:
         r = await client.get(url, params=params or None)
@@ -98,10 +98,10 @@ class LinkedIn(Source):
         places += [(c.replace(", ON", ", Ontario, Canada"), {}) for c in loc.cities[:1]]
         if any(c.lower() == "canada" for c in loc.countries):
             places.append(("Canada", {}))  # on-site and hybrid roles anywhere in the country
-        picks = random.sample(titles, k=min(3, len(titles))) if titles else ["security analyst"]
+        picks = random.sample(titles, k=min(5, len(titles))) if titles else ["security analyst"]
         combos = [(t, p, e) for t in picks for p, e in places]
         random.shuffle(combos)
-        return combos[:4]
+        return combos[:8]  # 8 public searches a run, 4-10 s apart
 
     async def discover(self, titles: list[str]) -> list[JobData]:
         from .ats_locator import locate

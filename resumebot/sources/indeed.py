@@ -34,12 +34,12 @@ async def _text(page, selector: str) -> str:
 class Indeed(Source):
     name = "indeed"
     uses_browser_for_discovery = True
-    max_views_per_discovery = 20
+    max_views_per_discovery = 40
 
     async def discover(self, titles: list[str]) -> list[JobData]:
         loc = settings().targets.locations
         places = (["Remote"] if loc.remote else []) + [c for c in loc.cities[:2]]
-        picks = random.sample(titles, k=min(2, len(titles))) if titles else ["software engineer"]
+        picks = random.sample(titles, k=min(4, len(titles))) if titles else ["software engineer"]
         combos = [(t, p) for t in picks for p in places]
         random.shuffle(combos)
         out: list[JobData] = []
@@ -47,7 +47,7 @@ class Indeed(Source):
         views = 0
         async with browsers.page(self.name) as page:
             human = Human(page)
-            for title, place in combos[:3]:
+            for title, place in combos[:6]:
                 await page.goto(SEARCH.format(q=quote_plus(title), loc=quote_plus(place)), wait_until="domcontentloaded")
                 await human.pause(2.5, 5)
                 await guards.check_page(page)
