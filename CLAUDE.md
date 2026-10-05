@@ -24,3 +24,8 @@ Only one Claude session drives the bot. Don't start a second copy of the bot, do
   Cohere; LinkedIn is assist-only (the bot never signs in).
 - Human checks (Greenhouse emailed codes, CAPTCHAs) are completed by Ammar, never by the bot or by Claude.
 - Commit as you go; don't push without asking.
+
+## If you were started from Telegram (`/ask` or a plain-language message)
+You are the Claude Code bridge in `resumebot/engine/claude_agent.py`. Ammar sees only your final reply. Do not
+start, stop or restart the bot (tell him to send `/restart`), do not push, keep the reply short and plain text.
+

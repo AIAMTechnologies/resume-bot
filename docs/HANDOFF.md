@@ -1,4 +1,4 @@
-# Resume Bot — Handoff (2026-10-04, ~midnight Toronto)
+# Resume Bot — Handoff (2026-10-05, ~12:30 am Toronto)
 
 Paste the prompt at the bottom into a new Claude Code chat opened in `/Users/ammaralam/Documents/Resume Bot`.
 `CLAUDE.md` in the repo root holds the hard rules for any session; `docs/APPLY_PLAYBOOK.md` holds portal quirks.
@@ -54,6 +54,21 @@ resume additions)** within "Canada, management step-up, $150k+".
 - Known hazard: the Claude session's folder access (and a bot started from it) intermittently gets "Operation not
   permitted" for ~1–5 min → three tailoring failures on Oct 3 (re-queued, fine afterwards). Launching the bot from
   Terminal.app via osascript timed out (automation permission) — ask Ammar to start it from his own Terminal if it recurs.
+
+## Controlling the bot from the phone (added 2026-10-05)
+- **Telegram, plain words:** any non-command message goes to `notify/assistant.py`: the fast model maps it to one of
+  the built-in actions (status, today, cards, find_jobs, screen, pause/resume a source, queue/skip/mark-applied a
+  job, approve/skip a review item, answer a question, restart). Low confidence or anything else → Claude Code.
+- **Telegram commands added:** `/findjobs` (discover on every source, screen, report what reached the queue),
+  `/restart` (re-execs the bot only when no form is open; cancels after 25 min if a form is still waiting on him),
+  `/ask TEXT` (straight to Claude Code).
+- **Claude Code bridge** (`engine/claude_agent.py`): runs `claude -p` in this repo with a fixed tool allowlist (edit
+  files, sqlite3, curl the dashboard, git add/commit; no push, no process control), 15-minute limit, one request at
+  a time; the answer comes back as a Telegram message. It counts as a second session editing the repo — check
+  `git log` before assuming the tree is as you left it.
+- **This chat on the phone:** Remote Control is ON for this desktop session (claude.ai/code or the Claude mobile app).
+- **Inbox visibility:** rejections are now detected ("move forward with candidates", "won't be progressing") and
+  sent to Telegram as ❌; "update/status" emails that only match thank-you wording go to the model.
 
 ## How applying works
 - Portals (Greenhouse, Ashby, Lever + SmartRecruiters, JazzHR, Workable, Recruitee) run **3 parallel lanes** each,

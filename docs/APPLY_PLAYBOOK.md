@@ -179,4 +179,9 @@ unknown state" and the screenshot shows the Security code boxes.
   challenge guard tripped on a security posting's own text ("detecting suspicious activity" — Plaid) and closed every
   tab; the screen-now loop stopped on a false "no progress" while discovery kept adding jobs. Lesson: a restart while
   🔐 hand-offs are open kills them (Anthropic ×2) — drain loops must abort instead. Indeed paused (bot check).
+- 2026-10-05 00:00–00:30: Ammar resumed Greenhouse himself and entered codes (Datadog, Anthropic Safeguards Lead
+  applied; GreenShield card marked applied). Added Telegram `/findjobs`, `/restart`, `/ask` + plain-language control
+  and the Claude Code bridge; Remote Control on for the desktop session. Inbox: Ripple's polite rejection had been
+  filed as "confirmed" — rejection wording widened, SoFi-style "if you haven't heard…" boilerplate kept as a
+  confirmation, rejections now pushed to Telegram.
 
