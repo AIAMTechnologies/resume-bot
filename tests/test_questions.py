@@ -185,3 +185,48 @@ def test_authorized_without_sponsorship_statement_is_confirmed_for_canada_and_no
     assert from_rules(f, job_location="New York, NY, United States") == options[1]
     # the plain sponsorship question keeps its meaning
     assert from_rules(Field("Will you require sponsorship?", "radio", ["Yes", "No"]), job_location="Toronto, ON") == "No"
+
+
+LIGHTSPEED_OPTIONS = [
+    "Yes, I am legally eligible to work in the country where this role is advertised and do not require visa sponsorship",
+    "Yes, I am legally eligible to work in the country where this role is advertised but will require visa sponsorship in the future",
+    "No, I am not legally eligible to work in the country where this role is advertised and will require visa sponsorship from Lightspeed",
+]
+LIGHTSPEED_Q = ("Are you legally eligible to work in the country where this role is advertised and if so, do you require "
+                "— now or in the future — visa sponsorship?")
+
+
+def test_combined_eligibility_and_sponsorship_question_is_answered_by_meaning():
+    f = Field(LIGHTSPEED_Q, "radio", LIGHTSPEED_OPTIONS, True)
+    assert from_rules(f, job_location="Toronto") == LIGHTSPEED_OPTIONS[0]              # Canadian role: eligible, no sponsorship
+    assert from_rules(f, job_location="Toronto, Ontario, Canada") == LIGHTSPEED_OPTIONS[0]
+    assert from_rules(f, job_location="New York, NY, United States") == LIGHTSPEED_OPTIONS[2]  # US-only role
+
+
+def test_a_posting_open_in_canada_is_answered_as_a_canadian_application():
+    spons = Field("Will you now or at any time in the future require visa sponsorship?", "radio", ["Yes", "No"], True)
+    assert from_rules(spons, job_location="San Francisco, CA, New York, NY, or Remote within Canada or United States") == "No"
+    assert from_rules(spons, job_location="Remote (United States | Canada)") == "No"
+    assert from_rules(spons, job_location="San Francisco, CA") == "Yes"
+    resides = Field("Are you legally authorized to work in the country you reside?", "radio", ["Yes", "No"], True)
+    assert from_rules(resides, job_location="Chicago, Illinois") == "Yes"              # he resides in Canada
+
+
+def test_yes_no_answer_never_picks_between_several_yes_options():
+    options = ["Yes, Netherlands Highly Skilled Migrant Visa", "Yes, UK Skilled Worker Visa", "No"]
+    assert closest_option("Yes", options) is None
+    assert closest_option("No", options) == "No"
+    assert closest_option("Yes", ["Yes, I am authorized", "No, I am not"]) == "Yes, I am authorized"
+
+
+async def test_unclear_work_rights_question_is_asked_not_guessed(monkeypatch):
+    async def no_llm(*a, **k):
+        raise AssertionError("work-rights questions must not be answered by the AI")
+    monkeypatch.setattr(questions, "from_llm", no_llm)
+    f = Field("Will you now or in the future require sponsorship for a visa to remain in your current location?",
+              "select", ["Yes, Netherlands Highly Skilled Migrant Visa", "Yes, UK Skilled Worker Visa", "No"], True)
+    a = Answerer("AI Transformation Owner", "GitLab", "", "Remote, Canada; Remote, United Kingdom; Remote, United States")
+    assert await a(f) == "No"   # about his current location (Canada): no sponsorship
+    g = Field("Do you require sponsorship?", "select", ["Yes, H-1B", "Yes, TN", "Not at this time"], True)
+    with pytest.raises(NeedsHuman):
+        await Answerer("Security Manager", "Acme", "", "Austin, TX")(g)

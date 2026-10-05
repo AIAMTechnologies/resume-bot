@@ -78,6 +78,8 @@ RULES: list[tuple[str, str]] = [
     # "Must be authorized to work … without requiring sponsorship. Yes – I meet this / No – I do not": one
     # statement to confirm, not the "will you need sponsorship?" question (where your answer is No).
     (r"authori[sz].{0,160}without .{0,40}sponsor|without .{0,40}sponsor.{0,160}authori[sz]", "__authorized_without_sponsorship"),
+    # "Are you legally eligible to work … and if so, do you require visa sponsorship?" — one question, two facts.
+    (r"(eligible|authori[sz]ed|right to work).{0,200}sponsor", "__eligibility_and_sponsorship"),
     (r"sponsor", "__sponsorship"),
     (r"(legally )?(authori[sz]ed|eligible|permit).{0,40}work", "__authorization"),
     (r"relocat", "work_authorization.willing_to_relocate"),
@@ -103,11 +105,24 @@ RULES: list[tuple[str, str]] = [
 ]
 
 
+# "…in the country you reside", "…to remain in your current location": about where you live now, not the job.
+RESIDENCE_RE = re.compile(r"countr(y|ies) (in which |where )?you (currently )?(reside|live|are located|are based)|"
+                          r"your current (location|country)|country of residence|where you (currently )?(reside|live)", re.I)
+
+
+def _answer_as_us(question: str, job_location: str) -> bool:
+    """Answer with your US facts (not authorized yet / TN) only when the job can't be done from Canada and the
+    question isn't about where you live. A posting open in "United States | Canada" is a Canadian application."""
+    from .geography import is_canada_location, is_us_location
+    if re.search(r"\bcanada\b", question, re.I) or RESIDENCE_RE.search(question):
+        return False
+    if is_us_location(question):
+        return True
+    return is_us_location(job_location) and not is_canada_location(job_location)
+
+
 def _special(key: str, question: str, job_location: str) -> str:
-    from .geography import is_us_location
-    us = is_us_location(question) or is_us_location(job_location)
-    if re.search(r"\bcanada\b", question, re.I):
-        us = False
+    us = _answer_as_us(question, job_location)
     if key == "__no_marketing":  # never opt in to marketing
         return "No"
     if key == "__address_line2":  # always optional; leave blank when there's none
@@ -265,10 +280,15 @@ def closest_option(answer: str, options: list[str]) -> str | None:
     low = {o.lower().strip(): o for o in options}
     if answer.lower().strip() in low:
         return low[answer.lower().strip()]
-    # yes/no style
-    for o in options:
-        if answer.lower().startswith(("yes", "no")) and o.lower().startswith(answer.lower()[:2]):
-            return o
+    # yes/no style: fine when one option starts that way; several ("Yes, H-1B" / "Yes, Netherlands Highly Skilled
+    # Migrant Visa") means the options carry more meaning than yes/no — don't guess between them.
+    m = re.match(r"(yes|no)\b", answer.strip(), re.I)
+    if m:
+        same = [o for o in options if re.match(rf"{m.group(1)}\b", o.strip(), re.I)]
+        if len(same) == 1:
+            return same[0]
+        if len(same) > 1:
+            return None
     synonyms = {"male": ["man", "cisgender man"], "female": ["woman", "cisgender woman"],
                 "united states": ["us", "usa", "united states of america", "u s"]}
     for alt in synonyms.get(answer.lower().strip(), []):
@@ -318,10 +338,42 @@ def _clean_url(value: str) -> str:
     return value.split("?")[0] if value.startswith(("http://", "https://")) and "linkedin.com" in value else value
 
 
+NOT_ELIGIBLE_RE = re.compile(r"\b(not|no longer|n.t) (legally |currently )?(eligible|authori[sz]ed|permitted|allowed)|"
+                             r"do(es)? not have (the )?(right|authori)|^no\b", re.I)
+NO_SPONSOR_RE = re.compile(r"(\bnot\b|n.t\b|\bwithout\b|\bno\b|\bnever\b).{0,40}(require|need|sponsor)", re.I)
+NEEDS_SPONSOR_RE = re.compile(r"(will|would|do|may|i) (require|need)|requires? (visa )?sponsorship|need(s)? sponsorship|"
+                              r"sponsorship (is |will be )?(required|needed)", re.I)
+
+
+def eligibility_option(options: list[str], authorized: bool, needs_sponsorship: bool) -> str | None:
+    """Pick the option whose *meaning* matches both facts. Prefix matching on "Yes"/"No" got these wrong:
+    "No" (no sponsorship needed) selected "No, I am not legally eligible to work…" on a Toronto role."""
+    def fits(o: str) -> bool:
+        not_eligible = bool(NOT_ELIGIBLE_RE.search(o))
+        no_sponsor = bool(NO_SPONSOR_RE.search(o))
+        needs = bool(NEEDS_SPONSOR_RE.search(o)) and not no_sponsor
+        if authorized and not_eligible:
+            return False
+        if not authorized and not not_eligible:
+            return False
+        if needs_sponsorship:
+            return needs or not no_sponsor and not_eligible
+        return not needs
+    hits = [o for o in options if fits(o)]
+    return hits[0] if len(hits) == 1 else None
+
+
 def from_rules(f: Field, job_location: str = "") -> str | None:
     q = norm_q(f.label)
     for pattern, key in RULES:
         if re.search(pattern, q):
+            if key == "__eligibility_and_sponsorship":
+                us = _answer_as_us(f.label, job_location)
+                authorized = _a("work_authorization.united_states" if us else "work_authorization.canada")
+                needs = _a("work_authorization.requires_sponsorship_us" if us else "work_authorization.requires_sponsorship_canada")
+                if not authorized or not needs or not f.options:
+                    return None
+                return eligibility_option(f.options, authorized.lower().startswith("y"), needs.lower().startswith("y"))
             val = _special(key, f.label, job_location) if key.startswith("__") else _a(key)
             val = _clean_url(val)
             if val and f.options and ", " in val:  # several answers (e.g. languages): match each to an option
@@ -446,6 +498,10 @@ def work_history(f: Field) -> str:
     return (closest_option(value, f.options) if f.options and value else value) or ""
 
 
+WORK_RIGHTS_RE = re.compile(r"sponsor|authori[sz]ed to work|legally (eligible|authori[sz]ed|permitted)|right to work|"
+                            r"work (permit|visa|authori[sz]ation)|eligible to work", re.I)
+
+
 class Answerer:
     """Per-application answerer. Records every answer and where it came from."""
 
@@ -490,6 +546,11 @@ class Answerer:
         if val:
             self.log[f.label] = {"answer": val, "origin": "config"}
             return val
+        if f.options and WORK_RIGHTS_RE.search(f.label):
+            if not f.required:
+                self.log[f.label] = {"answer": "", "origin": "skipped optional (work-rights wording unclear)"}
+                return ""
+            raise NeedsHuman(f.label, "", f.options)  # a legal statement about you: asked, not guessed
         answer, grounded, conf = await from_llm(f, self.job_title, self.company, self.description)
         if f.options:
             answer = closest_option(answer, f.options) or ""
