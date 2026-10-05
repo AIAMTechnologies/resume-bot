@@ -184,4 +184,7 @@ unknown state" and the screenshot shows the Security code boxes.
   and the Claude Code bridge; Remote Control on for the desktop session. Inbox: Ripple's polite rejection had been
   filed as "confirmed" — rejection wording widened, SoFi-style "if you haven't heard…" boilerplate kept as a
   confirmation, rejections now pushed to Telegram.
+- 2026-10-05 ~01:00: audit of all 53 submissions → work-rights answer bugs fixed (see HANDOFF "Application-quality
+  audit"); profile enriched with skills Ammar confirmed; review page got source tabs; Anthropic ×3 and Datadog
+  submitted with codes he entered.
 

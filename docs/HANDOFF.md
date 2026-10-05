@@ -70,6 +70,26 @@ resume additions)** within "Canada, management step-up, $150k+".
 - **Inbox visibility:** rejections are now detected ("move forward with candidates", "won't be progressing") and
   sent to Telegram as ❌; "update/status" emails that only match thank-you wording go to the model.
 
+## Application-quality audit (2026-10-05)
+- **Rejections are a work-authorization effect, not a resume effect.** Of 53 submitted applications, 28 were US-only
+  roles answered "not authorized / needs sponsorship"; all 4 rejections (Datadog ×2, Huntress, Ripple) are in that
+  group. Their resumes scored above average (78 vs 72). Decision pending with Ammar: raise the bar for US-only
+  roles, or stop them.
+- **Wrong work-rights answers went out on 4 applications** (cannot be recalled): Lightspeed Toronto ("not legally
+  eligible … will require sponsorship"), GitLab ("Yes, Netherlands Highly Skilled Migrant Visa"), Mercury
+  (sponsorship: Yes, though remote-in-Canada was allowed), Okta Chicago ("not authorized in the country you
+  reside"). Fixed in `engine/questions.py`: `_answer_as_us` (a posting open in Canada, or a question about where he
+  lives, uses his Canadian answers), `eligibility_option` (combined statements chosen by meaning), `closest_option`
+  no longer picks between several "Yes, …"/"No, …" options, and unclear work-rights wording raises NeedsHuman
+  instead of going to the AI.
+- **"ATS score" = 30 + 70 × keyword coverage** (the bot's own metric; no employer sees it). Average 72 ⇒ ~60% of ~23
+  JD keywords. Missing ones were skills the profile didn't claim. Ammar confirmed on 2026-10-05 and they were added
+  to the master profile: ISO 27001, PCI DSS, NIST 800-53, GDPR/PIPEDA, AWS, GCP, Kubernetes/containers,
+  vulnerability-management program, CVSS, OWASP/AppSec, vendor security reviews, change management, mentoring,
+  hiring, performance reviews, budget/vendor management (plus SOAR, runbooks, RCA, SaaS security as standard terms
+  for documented work). **Not confirmed: Terraform / infrastructure as code, HIPAA, FedRAMP.** Projected average on
+  the same postings: 76.
+
 ## How applying works
 - Portals (Greenhouse, Ashby, Lever + SmartRecruiters, JazzHR, Workable, Recruitee) run **3 parallel lanes** each,
   one Chrome tab per application. The four newer boards have no companies configured (`companies.yaml`) — they only
