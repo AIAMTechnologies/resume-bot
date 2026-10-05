@@ -224,6 +224,45 @@ async def stop_automation(via: str = "dashboard") -> str:
     return message
 
 
+_restart_task: asyncio.Task | None = None
+RESTART_DRAIN_MINUTES = 25
+
+
+def schedule_restart(via: str = "Telegram") -> str:
+    """Reload code and config: pause new work, wait for open forms (and 🔐 hand-offs) to finish, then re-exec.
+    Never cuts off a form that is waiting on Ammar: if something is still applying after the drain window, it
+    gives up and says so instead."""
+    global _restart_task
+    if _restart_task is not None and not _restart_task.done():
+        return "A restart is already pending — waiting for open forms to finish."
+
+    async def run():
+        import os
+        import sys
+        from ..models import Job, JobStatus
+        from ..notify import telegram
+        from . import outcomes
+        outcomes.set_global_pause(True, via=f"{via} restart")
+        for _ in range(RESTART_DRAIN_MINUTES * 6):
+            with db.session() as s:
+                open_forms = s.exec(db.select(Job.id).where(Job.status == JobStatus.APPLYING)).all()
+            if not open_forms:
+                break
+            await asyncio.sleep(10)
+        else:
+            outcomes.set_global_pause(False, via=f"{via} restart cancelled")
+            await telegram.send(f"⚠️ Restart cancelled: {len(open_forms)} form(s) still open after "
+                                f"{RESTART_DRAIN_MINUTES} min (probably waiting on you). Finish them and send /restart again.")
+            return
+        db.log(f"Restarting the bot process (via {via})", kind="system", level="warning")
+        await telegram.send("🔄 Restarting with the current code and config — back in about 20 seconds.")
+        os.execv(sys.executable, [sys.executable, *sys.argv])
+
+    _restart_task = asyncio.create_task(run(), name="restart")
+    return ("🔄 Restart scheduled: new work is paused; I restart as soon as no form is open (up to "
+            f"{RESTART_DRAIN_MINUTES} min) and tell you when I'm back.")
+
+
 async def shutdown() -> None:
     tasks, _automation[:], _always[:] = all_tasks(), [], []
     for t in tasks:

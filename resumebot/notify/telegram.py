@@ -147,6 +147,10 @@ HELP = """<b>Resume Bot</b>
 /apps – recent applications with status buttons
 /automation on|off – turn automation on or off
 /screen – score all jobs waiting for screening now
+/findjobs – search every source and add what qualifies to the queue
+/restart – reload code and config (waits for open forms first)
+/ask TEXT – hand a request to Claude Code in the bot's folder
+Or just type what you want in plain words — "pause greenhouse", "approve the Okta one", "what applied today?".
 /pauseall – pause EVERYTHING (discovery, screening, applying)
 /resumeall – resume everything
 /pause [source|all] – pause one source (or all sources)
@@ -211,6 +215,16 @@ async def handle_command(text: str) -> str:
     if cmd == "/screen":
         from ..engine import screening
         return screening.start(via="Telegram")
+    if cmd in ("/findjobs", "/find"):
+        from ..engine import findjobs
+        return findjobs.start(via="Telegram")
+    if cmd == "/restart":
+        from ..engine import scheduler
+        return scheduler.schedule_restart(via="Telegram")
+    if cmd == "/ask":
+        from . import assistant
+        request = text.strip()[len(parts[0]):].strip()
+        return await assistant._ask_claude(request) if request else "Usage: /ask what you want done."
     if cmd == "/automation":
         from ..engine import scheduler
         if arg in ("on", "off"):
@@ -308,6 +322,16 @@ async def handle_callback(data: str) -> str:
     return review.resolve(int(item_id), action)
 
 
+async def _natural(text: str) -> str | tuple[str, list]:
+    """Plain words → an action (see notify.assistant)."""
+    from . import assistant
+    try:
+        return await assistant.handle(text)
+    except Exception as e:  # noqa: BLE001
+        db.log(f"Assistant error: {type(e).__name__}: {e}"[:300], level="error", kind="notify")
+        return f"I couldn't do that: {esc(e)}. Try a /command (/help)."
+
+
 async def poll_forever() -> None:
     """Long-poll Telegram for commands, button presses, and replies."""
     db.kv_set("telegram_connected", False)
@@ -325,7 +349,8 @@ async def poll_forever() -> None:
             ("apply", "Preview and confirm: /apply JOB_ID"), ("job", "Job actions: /job JOB_ID"),
             ("apps", "Applications + status buttons"), ("automation", "Turn automation on/off"), ("screen", "Score waiting jobs now"),
             ("pauseall", "Pause everything"),
-            ("resumeall", "Resume everything")]]
+            ("resumeall", "Resume everything"), ("findjobs", "Search all sources and fill the queue"),
+            ("restart", "Reload code/config when no form is open"), ("ask", "Hand a request to Claude Code")]]
     registered = False
     while True:
         try:
@@ -373,8 +398,19 @@ async def poll_forever() -> None:
                         else:
                             await send(reply)
                     elif m.get("reply_to_message"):
-                        reply = review.answer_by_telegram_message(m["reply_to_message"]["message_id"], text)
-                        await send(esc(reply), reply_to=m["message_id"])
+                        reply = esc(review.answer_by_telegram_message(m["reply_to_message"]["message_id"], text))
+                        if reply.startswith("That message isn") and text.strip():
+                            reply = await _natural(text)  # a reply to a status message, not to a question
+                        if isinstance(reply, tuple):
+                            await send(reply[0], reply[1], reply_to=m["message_id"])
+                        else:
+                            await send(reply, reply_to=m["message_id"])
+                    elif text.strip():
+                        reply = await _natural(text)
+                        if isinstance(reply, tuple):
+                            await send(reply[0], reply[1])
+                        else:
+                            await send(reply)
             except Exception as e:  # noqa: BLE001
                 db.log(f"Telegram handler error: {e}", level="error", kind="notify")
 

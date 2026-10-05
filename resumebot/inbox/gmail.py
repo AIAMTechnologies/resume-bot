@@ -23,8 +23,13 @@ RANK = {AppStatus.SUBMITTED: 0, AppStatus.FAILED: 0, AppStatus.CONFIRMED: 1, App
 
 RULES = [
     (AppStatus.OFFER, re.compile(r"pleased to (extend|offer)|offer letter|job offer", re.I)),
-    (AppStatus.REJECTED, re.compile(r"unfortunately|not (be )?moving forward|decided to (move|proceed|pursue) "
-                                    r"(forward )?with other|not selected|position has been filled|regret to inform", re.I)),
+    (AppStatus.REJECTED, re.compile(
+        r"unfortunately|not (be )?(moving|move) forward|won.t be (progressing|moving forward|proceeding)|"
+        r"not be progressing|(decided|chosen|elected) to (move|proceed|pursue|go) (forward |ahead )?with (other|another|"
+        r"candidates|applicants)|(other|another) candidates?|more closely align|not (a |the right )?(match|fit) (for|at)|"
+        r"no longer (under )?consider|not selected|position has been filled|regret to inform|will not be (moving|"
+        r"proceeding|advancing)|unable to (offer|move forward)|decided not to (move|proceed)|pursue other (candidates|"
+        r"applicants)|not to proceed with your", re.I)),
     (AppStatus.ASSESSMENT, re.compile(r"assessment|coding (challenge|exercise)|take-?home|hackerrank|codesignal|"
                                       r"codility|testgorilla", re.I)),
     # An invitation, not the word: receipts often describe the process ("Interview selection: we'll be in touch if…").
@@ -40,7 +45,12 @@ RULES = [
 # That boilerplate is not a decision about the candidate.
 HYPOTHETICAL_REJECTION = re.compile(
     r"\bif (?:you|the candidate) (?:are|were|are not) selected\b|"
-    r"\bif you are not selected\b", re.I)
+    r"\bif you are not selected\b|"
+    # "if you haven't heard from us within 4 weeks, we've likely moved forward with other candidates" (SoFi receipt)
+    r"\bif you (?:haven.t|have not|don.t|do not) hear\b|\blikely moved forward\b|\bif we (?:do not|don.t) (?:reach out|contact)", re.I)
+
+
+DECISION_SUBJECT = re.compile(r"\bupdate\b|\bstatus\b|\bdecision\b|regarding your (application|candidacy)|next steps", re.I)
 
 
 def _decode(s: str | None) -> str:
@@ -111,10 +121,12 @@ async def classify(subject: str, body: str) -> tuple[str, str]:
     hits = [status for status, rx in RULES if rx.search(text)]
     if AppStatus.REJECTED in hits and HYPOTHETICAL_REJECTION.search(text):
         hits.remove(AppStatus.REJECTED)
-    if len(hits) == 1:
-        return hits[0], ""
     if AppStatus.REJECTED in hits and AppStatus.OFFER not in hits:
         return AppStatus.REJECTED, ""  # rejections often thank you for applying, too
+    # "Update on your application" that only matched the thank-you wording is usually a decision the phrase list
+    # missed (Ripple's rejection was filed as a confirmation): let the model read it instead of trusting one hit.
+    if len(hits) == 1 and not (hits[0] == AppStatus.CONFIRMED and DECISION_SUBJECT.search(subject)):
+        return hits[0], ""
     # Ambiguous (e.g. "thanks for applying — we'll reach out to schedule an interview if…"): ask the model.
     result = await complete_json(
         f"Classify this recruiting email.\nSUBJECT: {subject}\nBODY: {body[:3000]}\n"
@@ -167,6 +179,9 @@ async def _process(sender: str, subject: str, body: str, key: str = "", received
     if status in (AppStatus.INTERVIEW, AppStatus.ASSESSMENT, AppStatus.OFFER):
         await telegram.send(f"🎉 <b>{esc(status.title())}</b> — {esc(app.title)} at {esc(app.company)}\n"
                             f"<i>{esc(subject)}</i>")
+    elif status == AppStatus.REJECTED:
+        # Every decision is reported, not only the good ones: he must be able to trust the pipeline's picture.
+        await telegram.send(f"❌ <b>Rejected</b> — {esc(app.title)} at {esc(app.company)}\n<i>{esc(subject)}</i>")
 
 
 def _from_ms(ms: int):
