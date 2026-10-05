@@ -45,6 +45,18 @@ ALIASES: dict[str, list[str]] = {
     "information security": ["infosec"],
     "digital forensics": ["forensics", "forensic investigation", "forensic incident report"],
     "bachelor's degree": ["bachelor", "bachelors", "bachelor of technology", "b.tech", "b.sc", "undergraduate degree"],
+    # Same thing, different wording — found by auditing which "missing" keywords the resume actually covered.
+    "mentoring": ["mentorship", "mentor", "mentored", "coaching", "coached"],
+    "root cause analysis": ["root cause", "rca"],
+    "runbooks": ["runbook", "playbooks", "playbook"],
+    "soc 2": ["soc2", "soc 2 type ii", "soc 2 type 2"],
+    "iso 27001": ["iso27001", "iso/iec 27001"],
+    "pci dss": ["pci", "pci-dss"],
+    "nist 800-53": ["nist sp 800-53", "800-53"],
+    "google cloud platform (gcp)": ["gcp", "google cloud", "google cloud platform"],
+    "hiring": ["hired", "recruiting", "interviewing"],
+    "vendor management": ["vendor relationships", "vendor reviews"],
+    "performance management": ["performance reviews"],
 }
 REQUIRED_SECTIONS = ["experience", "education", "skills"]
 EMAIL_RE = re.compile(r"[\w.+-]+@[\w-]+\.[\w.-]+")
