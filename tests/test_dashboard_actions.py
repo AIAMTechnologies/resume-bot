@@ -199,3 +199,22 @@ async def test_telegram_retries_registration_and_ignores_other_chats(monkeypatch
         await telegram.poll_forever()
     assert len(registered) == 2
     assert seen == ['/jobs']
+
+
+async def test_review_page_has_source_tabs_that_filter(client):
+    from uuid import uuid4
+    from resumebot.models import Job, JobStatus, ReviewItem
+    li = db.save(Job(source='linkedin', external_id=uuid4().hex, company='TabCo LinkedIn', title='SOC Manager', url='u',
+                     status=JobStatus.MANUAL))
+    gh = db.save(Job(source='greenhouse', external_id=uuid4().hex, company='TabCo Greenhouse', title='IR Manager', url='u',
+                     status=JobStatus.REVIEW))
+    db.save(ReviewItem(job_id=li.id, kind='manual', context='card'))
+    db.save(ReviewItem(job_id=gh.id, kind='job', context='borderline score 58'))
+    async with client:
+        everything = (await client.get('/review')).text
+        only_linkedin = (await client.get('/review?source=linkedin')).text
+        nothing = (await client.get('/review?source=lever')).text
+    assert 'class="tabs"' in everything and '/review?source=linkedin' in everything and '/review?source=greenhouse' in everything
+    assert 'TabCo LinkedIn' in everything and 'TabCo Greenhouse' in everything
+    assert 'TabCo LinkedIn' in only_linkedin and 'TabCo Greenhouse' not in only_linkedin
+    assert 'Nothing waiting from lever' in nothing

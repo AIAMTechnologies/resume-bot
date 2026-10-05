@@ -247,11 +247,20 @@ async def resume_preview(request: Request, job_id: int):
 
 
 @app.get("/review", response_class=HTMLResponse)
-async def review_page(request: Request):
+async def review_page(request: Request, source: str = ""):
     items = stats.pending_reviews()
     with db.session() as s:
         jobs = {j.id: j for j in s.exec(db.select(Job).where(Job.id.in_([i.job_id for i in items if i.job_id])))}
-    return page(request, "review.html", items=items, jobs=jobs)
+    # One tab per source that has something waiting (most first), so 60 LinkedIn cards don't bury a question.
+    counts: dict[str, int] = {}
+    for i in items:
+        name = jobs[i.job_id].source if i.job_id in jobs else "other"
+        counts[name] = counts.get(name, 0) + 1
+    tabs = sorted(counts.items(), key=lambda kv: (-kv[1], kv[0]))
+    total = len(items)
+    if source:
+        items = [i for i in items if (jobs[i.job_id].source if i.job_id in jobs else "other") == source]
+    return page(request, "review.html", items=items, jobs=jobs, tabs=tabs, total=total, source=source)
 
 
 @app.post("/review/{item_id}")

@@ -83,6 +83,11 @@ tr:hover td { background: var(--surface-2); }
 
 .pill { display: inline-flex; align-items: center; gap: 5px; padding: 1px 8px; border-radius: 999px; font-size: 12px; background: var(--surface-2); color: var(--ink-2); white-space: nowrap; }
 .dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; flex: none; }
+.tabs { display: flex; flex-wrap: wrap; gap: 4px; margin: 4px 0 14px; border-bottom: 1px solid var(--border); }
+.tab { display: inline-flex; align-items: center; gap: 6px; padding: 7px 12px; color: var(--ink-2); border-bottom: 2px solid transparent; margin-bottom: -1px; border-radius: 8px 8px 0 0; }
+.tab:hover { background: var(--surface-2); text-decoration: none; }
+.tab.on { color: var(--ink); font-weight: 600; border-bottom-color: var(--accent); }
+.tab .count { background: var(--surface-2); color: var(--ink-2); border-radius: 999px; padding: 0 7px; font-size: 11px; line-height: 18px; font-weight: 500; }
 .st-applied, .st-submitted, .st-confirmed { color: var(--good-ink); }
 .st-interview, .st-offer, .st-assessment { color: var(--good-ink); font-weight: 600; }
 .st-failed, .st-rejected { color: var(--critical); }

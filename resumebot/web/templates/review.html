@@ -1,8 +1,16 @@
 {% extends "base.html" %}
 {% from "_macros.html" import job_actions with context %}
 {% block content %}
-<h1>Review queue <span class="muted small">({{ items|length }})</span></h1>
+<h1>Review queue <span class="muted small">({{ total }})</span></h1>
 <p class="muted small">Borderline matches, questions the bot couldn't answer from your profile, and applications you need to finish yourself. Everything here is also sent to Telegram.</p>
+{% if tabs %}
+<nav class="tabs" aria-label="Filter by source">
+  <a href="/review" class="tab {{ 'on' if not source }}">All <span class="count">{{ total }}</span></a>
+  {% for name, n in tabs %}
+  <a href="/review?source={{ name }}" class="tab {{ 'on' if source == name }}"><span class="dot" style="background: var(--s-{{ name }}, var(--muted))"></span>{{ name }} <span class="count">{{ n }}</span></a>
+  {% endfor %}
+</nav>
+{% endif %}
 <div class="grid">
 {% for i in items %}{% set j = jobs.get(i.job_id) %}
   <div class="card">
@@ -44,7 +52,7 @@
     {% if j %}<div class="small muted" style="margin-top:10px">Or record what happened:</div>{{ job_actions(j) }}{% endif %}
   </div>
 {% else %}
-  <div class="card empty">Nothing needs you right now. 🎉</div>
+  <div class="card empty">{% if source %}Nothing waiting from {{ source }}. <a href="/review">Show all</a>{% else %}Nothing needs you right now. 🎉{% endif %}</div>
 {% endfor %}
 </div>
 {% endblock %}
