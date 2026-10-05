@@ -97,6 +97,17 @@ def title_ok(title: str, targets: list[str], keywords: list[str] | None = None) 
     return False
 
 
+def us_only(job: Job) -> bool:
+    """The role can only be done in the United States (no Canadian or location-free option)."""
+    location = job.location or ""
+    return is_us_location(location) and not is_canada_location(location)
+
+
+def auto_apply_bar(job: Job) -> int:
+    cfg = settings().matching
+    return cfg.us_only_auto_apply_score if cfg.us_only_auto_apply_score and us_only(job) else cfg.auto_apply_score
+
+
 def level_ok(title: str) -> bool:
     """targets.require_title_keywords (e.g. manager, head of): the title must contain one, as whole words."""
     required = settings().targets.require_title_keywords

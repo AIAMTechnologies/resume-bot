@@ -173,3 +173,15 @@ def test_required_level_keywords(monkeypatch, title, ok):
 
 def test_no_required_level_means_every_title_passes():
     assert matcher.level_ok("Senior Security Engineer")
+
+
+def test_us_only_roles_need_the_higher_bar_and_canada_eligible_ones_do_not(monkeypatch):
+    from types import SimpleNamespace
+    monkeypatch.setattr(matcher, "settings", lambda: SimpleNamespace(
+        matching=SimpleNamespace(auto_apply_score=60, us_only_auto_apply_score=75)))
+    job = lambda loc: Job(source="x", external_id="1", company="c", title="SOC Manager", url="u", location=loc)  # noqa: E731
+    assert matcher.auto_apply_bar(job("New York, NY")) == 75
+    assert matcher.auto_apply_bar(job("Remote - USA")) == 75
+    assert matcher.auto_apply_bar(job("Remote (United States | Canada)")) == 60
+    assert matcher.auto_apply_bar(job("Toronto, ON")) == 60
+    assert matcher.auto_apply_bar(job("Remote")) == 60

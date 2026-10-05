@@ -95,6 +95,9 @@ class Targets(BaseModel):
 class Matching(BaseModel):
     auto_apply_score: int = 75
     review_score: int = 60
+    # Higher bar for roles that can only be done in the United States (where the work-authorization answer is
+    # usually a knockout). None = same bar as everything else.
+    us_only_auto_apply_score: int | None = None
     max_job_age_days: int = 21
     # Many companies cap or frown on repeat applications (Cohere: 5 per 90 days).
     max_apps_per_company_90d: int = 2

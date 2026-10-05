@@ -123,10 +123,13 @@ async def screen_job(job: Job, progress: str = "") -> str:
             raise AIUnavailable(str(e)) from e
         db.log(f"Scoring failed for #{job.id}: {e}", level="error", kind="score", job_id=job.id)
         return "error"
-    if job.match_score >= cfg.auto_apply_score:
+    bar = matcher.auto_apply_bar(job)
+    if job.match_score >= bar:
         job.status, job.status_reason = JobStatus.QUEUED, f"score {job.match_score}"
     elif job.match_score >= cfg.review_score:
-        job.status, job.status_reason = JobStatus.REVIEW, f"borderline score {job.match_score}"
+        job.status, job.status_reason = JobStatus.REVIEW, (
+            f"US-only role, score {job.match_score} (auto-apply needs {bar})" if bar > cfg.auto_apply_score
+            and job.match_score >= cfg.auto_apply_score else f"borderline score {job.match_score}")
     else:
         job.status, job.status_reason = JobStatus.SKIPPED, f"low score {job.match_score}"
     job.updated_at = utcnow()
