@@ -1,4 +1,4 @@
-# Resume Bot — Handoff (2026-10-05, ~12:30 am Toronto)
+# Resume Bot — Handoff (2026-10-05, ~10 pm Toronto)
 
 Paste the prompt at the bottom into a new Claude Code chat opened in `/Users/ammaralam/Documents/Resume Bot`.
 `CLAUDE.md` in the repo root holds the hard rules for any session; `docs/APPLY_PLAYBOOK.md` holds portal quirks.
@@ -6,8 +6,9 @@ Paste the prompt at the bottom into a new Claude Code chat opened in `/Users/amm
 ## Ground rules (from Ammar)
 - **One Claude session at a time.** A second (Cowork/VM) session corrupted the database on 2026-10-01 by opening
   it through the VM mount. Never touch `data/resumebot.db` from a VM/mounted session; use the dashboard API.
-- **Focus since 2026-10-02: Canada only, manager-level roles, at least $150k (ideally $200k+).**
-  Security, risk/compliance and AI/ML engineering management. See "Current focus" below.
+- **Focus since 2026-10-02: manager-level roles, at least $150k (ideally $200k+)**, Canada and (since Oct 3) the US.
+  Security, risk/compliance and AI/ML engineering management. **Since Oct 5 also US automation/controls engineering**
+  (TN-visa "Engineer" track; $120k floor). See "Current focus" below.
 - **LinkedIn: assist mode only** — the bot never signs in. **Never apply to Cohere.**
 - Human checks (Greenhouse emailed code, CAPTCHAs) are completed by Ammar — never read, typed or solved by the bot.
 - Commit as you go; **don't push to GitHub** without asking. End commits with the Co-Authored-By line.
@@ -34,7 +35,15 @@ resume additions)** within "Canada, management step-up, $150k+".
   programs for client companies", "worked directly with clients' senior management" (Ammar, chat 2026-10-02).
 - Backups of the previous config: `data/backups/settings-before-canada-manager-focus-20261002.yaml` (+ companies).
 
-## Current state (Oct 3 → Oct 4, midnight)
+## Current state (Oct 5, 10 pm)
+- Bot restarted 9:38 pm with: Claude CLI fix, automation track, resume-quality pipeline. Discovery on all sources
+  right after: greenhouse 1466 new, ashby 384 new, lever 154 new, linkedin 12 new → ~2000 jobs screening (prefilter
+  drops most). Queued so far: StackAdapt (72), Later (66), Twilio Sr. Manager + Program Manager Carrier Ops.
+- Oct 5: **5 submitted** (GreenShield card, Datadog Commercial Audit EM, Anthropic ×3 — Anthropic is now at its
+  3-per-90-days cap). Review: 26. **69 LinkedIn cards pending** for Ammar — none marked applied yet.
+- Greenhouse is **resumed**; codes still need Ammar at the Mac. Indeed paused.
+
+## Earlier state (Oct 3 → Oct 4, midnight)
 - Bot runs **detached** (`nohup .venv/bin/resumebot run`, log `data/logs/bot.log`). Dashboard http://127.0.0.1:8765.
 - **Focus now includes the United States** (Ammar, Oct 3: "US roles are not outside of focus") — countries/remote_regions
   include United States; LinkedIn also searches remote US roles. Manager/lead/director titles, $150k floor unchanged.
@@ -89,6 +98,50 @@ resume additions)** within "Canada, management step-up, $150k+".
   hiring, performance reviews, budget/vendor management (plus SOAR, runbooks, RCA, SaaS security as standard terms
   for documented work). **Not confirmed: Terraform / infrastructure as code, HIPAA, FedRAMP.** Projected average on
   the same postings: 76.
+
+## Automation / controls engineering track (added 2026-10-05, US)
+Ammar: "for the USA lets look at automation engineering roles, this taps into the engineer requirement of the TN
+visa". Q4GEMS client work: a PLC / ladder-logic package-sorting system; a bottling line on cloud-connected PLCs with
+SCADA displays. Both are in the master profile (Q4GEMS Senior Manager bullets + skills: Ladder Logic, Allen-Bradley
+PLCs, SCADA, Industrial Automation, Controls Engineering, Cloud-Connected PLCs, IIoT, Motion/Sequence Control).
+- `targets.level_exempt_keywords` lets automation/controls/PLC/SCADA/instrumentation titles through the
+  manager-level title filter; `salary_floors` gives that category a $120k floor (everything else stays $150k).
+  The bare word "controls" was dropped from the exemption on Oct 5 evening (it pulled in "Business Controls" /
+  "Compliance Controls" roles) — takes effect on the next restart.
+- 10 automation search titles added to the target titles; LinkedIn searches on-site US roles too.
+- `config/companies.yaml`: robotics / industrial boards (Divergent, Redwood Materials, Apptronik, Lucid, Relativity,
+  Nuro, Ginkgo, Path Robotics, Figure, Kodiak, Bright Machines, Waabi, Velo3D, Form Energy, 1X, Helion).
+- First results (Oct 5, 9:40 pm): StackAdapt Automation Engineer, Agentic Orchestration scored 72 → queued;
+  Later Senior AI Automation Engineer 66 → queued. Most "automation" titles on the boards are software test /
+  marketing automation and score low — fine, the scorer handles that.
+- **Caveat for Ammar:** his B.Tech is "Automation Engineering Technology". He should confirm TN "Engineer"
+  eligibility with an immigration lawyer before relying on these roles.
+
+## Resume quality pipeline (2026-10-05 evening)
+Ammar: "make the resume creation process better … ensure that for each job posting you are tailoring it for that
+specific job". Changes in `resume/tailor.py`, all live after the 9:38 pm restart:
+- **Tailoring prompt rewritten around the posting's must-haves**: the model first extracts `must_haves`, the
+  headline mirrors the posting's title, the summary answers the top must-haves, bullets are reordered so each
+  role leads with what the posting asks for, unrelated roles shrink to one bullet, skills use the posting's exact
+  terms, keywords are 1–3 words. Backfilled keywords land in a tidy "Also" skills line (max 10, Title Case).
+- **Hiring-manager review pass** (`ats.review_pass: true`, `min_review_score: 70`): after the final draft is
+  rendered, a second model call reads the PDF text as the hiring manager, returns fit 0–100, verdict, gaps, fixes.
+  Below 70 with truthful fixes available → one more tailoring round, keep the better draft. Logged as
+  "hiring-manager fit N/100"; stored in the draft's `content["review"]`.
+- `_verify` no longer flags MITRE IDs as "unsupported numbers" ("T1078, T1218" vs "T1078/T1218") and keeps
+  "Kusto Query Language (KQL)" when either form is in the profile.
+- Measured on pending cards: Qnity ATS 80 → 92 (coverage 71 → 88 %), DTCC 72 → 79 (fit 72). The ATS number is
+  still the bot's own keyword metric; the review is the quality signal that matters.
+- **Review feedback that needs Ammar** (truth checks block the bot from adding these on its own): was he the
+  incident commander on P1/major incidents; did he own an on-call rotation / after-hours response; team and
+  incident scale numbers (team of four, how many incidents, how many clients). Say so in chat and they go into
+  the profile.
+
+## Claude CLI incident (2026-10-05)
+The desktop app's 2.1.286 update moved the bundled CLI to `claude-code/<version>/<build>/claude.app/...`; the bot
+found no CLI from 12:20 pm and ran on the Codex fallback (some scoring failures when both were unavailable).
+`llm/claude_cli.py` now globs both layouts and picks the newest executable. If it recurs, set `CLAUDE_CLI_PATH`
+in `.env`.
 
 ## How applying works
 - Portals (Greenhouse, Ashby, Lever + SmartRecruiters, JazzHR, Workable, Recruitee) run **3 parallel lanes** each,

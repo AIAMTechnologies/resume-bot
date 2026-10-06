@@ -187,4 +187,9 @@ unknown state" and the screenshot shows the Security code boxes.
 - 2026-10-05 ~01:00: audit of all 53 submissions → work-rights answer bugs fixed (see HANDOFF "Application-quality
   audit"); profile enriched with skills Ammar confirmed; review page got source tabs; Anthropic ×3 and Datadog
   submitted with codes he entered.
-
+- 2026-10-05 evening: resume-quality work (see HANDOFF "Resume quality pipeline") — must-have-driven tailoring prompt
+  + hiring-manager review pass; Qnity 80 → 92, DTCC 72 → 79. US automation/controls track added ($120k floor, TN
+  angle). Found the bot had lost its Claude backend at noon (app update moved the CLI one folder deeper) — fixed,
+  restarted 9:38 pm, discovery on every source → ~2000 new postings screening; first automation hits StackAdapt 72,
+  Later 66 queued. Lesson: a "CLI not found" warning in the event log means every score/tailor is on the fallback —
+  check `find_claude_cli()` after any Claude app update.
