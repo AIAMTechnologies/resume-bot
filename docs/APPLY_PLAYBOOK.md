@@ -201,3 +201,6 @@ unknown state" and the screenshot shows the Security code boxes.
   hand-off while Ammar was away and failed after 20 min; re-queue it (job 14576) only when he is at the Mac.
 - 2026-10-06: Oct 5 closed at 11 submitted. Rejection analysis (see HANDOFF) — the knockout is the US sponsorship
   question, decision pending. Dashboard opened to the phone behind a password; bot restarted 6:08 pm for it.
+- 2026-10-06 evening: US sponsorship answer → No (TN letter), floor → $130k, Workday discovery phase 1 live on 42
+  Canadian sites (see HANDOFF "Workday"). Oct 6 daytime had 0 submissions: supply, not a fault — the boards gave
+  nothing Canada-eligible above 60 and US roles under 75 went to review.

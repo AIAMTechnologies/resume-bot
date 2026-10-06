@@ -138,6 +138,28 @@ PLCs, SCADA, Industrial Automation, Controls Engineering, Cloud-Connected PLCs, 
   "must be authorized without sponsorship — do you meet this?" stays "No". The US-only auto-apply bar stays 75.
 - HMB COO and Dispatch Manager profile items are hidden (Ammar: "no noise"), so they are off every resume.
 
+## Workday (2026-10-06, phase 1 = discovery)
+Ammar's pick for "a lever that moves outcomes": the $130k+ Canadian manager roles live on Workday (banks, insurers,
+pensions, Big 4), not on Greenhouse/Lever. `sources/workday.py` now discovers through Workday's public JSON API
+(`/wday/cxs/{tenant}/{site}/jobs`; roots answer 406, a wrong site 404, an unknown tenant 422). Sites are listed in
+`config/companies.yaml → workday:` as "tenant.host/site # Company" — 42 confirmed on Oct 6 (TD, BMO, CIBC, Manulife,
+Sun Life, Intact, Desjardins, iA, OMERS, CPP Investments, Brookfield, Interac, Moneris, TMX, PwC, Accenture, BDO,
+Thomson Reuters, Mastercard, Visa, PayPal, Capital One, …). Not on Workday or site unknown: RBC (Phenom front end,
+tenant rbc.wd3 exists but the site name is unknown), Scotiabank, Rogers, Bell, TELUS, Deloitte, KPMG, EY.
+- Discovery searches 11 domain terms per site with the Canada/US country facet (facet *name* varies per tenant, ids
+  are universal), title-filters before fetching details, and the postings go through normal screening. Applying is
+  still a **prepared card** (`ManualRequired`) — **phase 2 is the applier**: per-company account (email verification
+  code → 🔐 hand-off like Greenhouse), "Autofill with Resume", My Information → My Experience → Questions →
+  Voluntary Disclosures → Review → Submit via the generic form filler.
+- Lesson from Oct 6: don't brute-force tenant × site (70k requests, hours). Probe tenant existence with one request
+  (404 vs 422), then guess sites from the company's own conventions or its careers page.
+
+## Other changes 2026-10-06
+- `min_salary` lowered to **$130,000** (Ammar). 26 pay-skipped manager roles (posted max ≥ $130k) re-screened.
+- Gore Mutual role framed as a deliberate move for enterprise experience (profile item 2 lead bullet + summary note;
+  tailoring prompt tells the model never to let the current title read as a demotion). HMB COO and Dispatch Manager
+  hidden from the profile.
+
 ## Resume quality pipeline (2026-10-05 evening)
 Ammar: "make the resume creation process better … ensure that for each job posting you are tailoring it for that
 specific job". Changes in `resume/tailor.py`, all live after the 9:38 pm restart:
