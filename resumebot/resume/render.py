@@ -41,8 +41,10 @@ def _url(u: str) -> str:
 
 def _contact_line(c: dict) -> str:
     loc = ", ".join(x for x in [c.get("city"), c.get("province_state")] if x)
-    return "  |  ".join(x for x in [loc, c.get("phone"), c.get("email"), _url(c.get("linkedin", "")),
-                                    _url(c.get("github", "")), _url(c.get("portfolio", ""))] if x)
+    parts = [loc, c.get("phone"), c.get("email"), _url(c.get("linkedin", "")), _url(c.get("github", "")),
+             _url(c.get("portfolio", ""))]
+    # The portfolio often *is* the GitHub profile: print each link once.
+    return "  |  ".join(dict.fromkeys(x for x in parts if x))
 
 
 def output_paths(contact: dict, company: str, job_id: int) -> tuple[Path, Path]:

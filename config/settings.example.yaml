@@ -35,6 +35,8 @@ ats:
   min_keyword_coverage: 0.55   # share of JD keywords present in tailored resume
   retailor_attempts: 1
   include_cover_letter: when_optional   # always | when_optional | only_when_required
+  review_pass: true            # second model pass: hiring-manager read, re-tailor once if fit < min_review_score
+  min_review_score: 70
 
 # One-browser-at-a-time global pacing plus per-source profiles.
 pacing:

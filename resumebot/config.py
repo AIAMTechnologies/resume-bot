@@ -113,6 +113,10 @@ class ATS(BaseModel):
     min_keyword_coverage: float = 0.55
     retailor_attempts: int = 1
     include_cover_letter: str = "when_optional"
+    # Second model pass: read the rendered resume as the hiring manager, score fit 0-100, and re-tailor once
+    # with the suggested truthful fixes when it scores below min_review_score. One or two extra AI calls per job.
+    review_pass: bool = True
+    min_review_score: int = 70
 
 
 class Human(BaseModel):

@@ -24,7 +24,8 @@ Absolute rules (violations make the resume unusable):
    lacks, leave it out and report it in "unsupported_keywords".
 4. Every rewritten bullet cites the master item id(s) it came from.
 5. Include ALL experience roles (no employment gaps) but give the most bullets to relevant ones.
-   Pick the 2–4 most relevant projects.
+   A role unrelated to the target (e.g. a delivery-dispatch job for a security role) gets ONE short
+   bullet or none. Pick the 2–4 most relevant projects.
 6. Length: the resume MUST fit on two pages. Caps: current role 6 bullets, other roles 4,
    roles older than 5 years 2, each project 2 bullets, 5 skill categories of at most 10 items.
    Prefer fewer, stronger, job-relevant bullets over completeness.
@@ -33,11 +34,28 @@ Absolute rules (violations make the resume unusable):
    titles of skill categories where natural. Use the standard headings only.
 8. Items listed under "SKILLS-SECTION-ONLY" in the prompt are real skills the candidate has, but
    with no recorded employer. List them in Skills using the job's exact wording; NEVER attribute
-   them to an employer or project in a bullet, and never cite their ids as a bullet source."""
+   them to an employer or project in a bullet, and never cite their ids as a bullet source.
+
+How to tailor (this is what makes the resume land for THIS job):
+- First read the posting and write down its must-haves: the 5–8 requirements a recruiter will screen
+  for (level, years, domain, tools, certifications, leadership scope). Return them in "must_haves".
+- The headline mirrors the posting's title where the profile truthfully supports it ("Security
+  Operations Manager", "Controls Engineer"), never a title the candidate didn't hold as a claim of
+  employment — it is a positioning line, not a job title.
+- The summary answers the top 3 must-haves in the posting's own words, with the strongest proof from the
+  profile (team size, programs built, audits passed, systems delivered). No filler adjectives.
+- Order bullets inside each role by relevance to the must-haves; lead with the ones that prove them.
+  Keep the profile's numbers and outcomes — a bullet with a result beats a bullet with a duty.
+- Skills: group under category names that echo the posting (e.g. "Incident Response & Detection" for an
+  IR role, "Controls & Automation" for a controls role). Items are proper terms (Title Case tools,
+  frameworks, methods), never sentence fragments or soft phrases ("executive leadership").
+- jd_keywords are short canonical terms (1–3 words: tools, frameworks, certifications, methods, titles)
+  as written in the posting — not phrases like "high-signal detections" or "cross-functional partnership"."""
 
 TAILOR_FORMAT = """Return JSON:
 {
- "jd_keywords": ["the 15-25 most important hard skills/tools/qualifications from the job, as written in the job"],
+ "must_haves": ["the 5-8 requirements a recruiter screens this posting for, in the posting's words"],
+ "jd_keywords": ["the 15-25 most important hard skills/tools/qualifications from the job, as written in the job (1-3 words each)"],
  "headline": "short professional headline matching the target role (truthful)",
  "summary": "2-3 sentence summary tailored to this job",
  "skills": [{"category": "Languages", "items": ["..."]}, ...],
@@ -151,11 +169,13 @@ def _backfill_keywords(content: dict, known) -> list[str]:
              if not ats.has_keyword(text, k) and ats.normalize(k).strip() not in unsupported and known(k)]
     if added:
         groups = content.setdefault("skills", [])
-        extra = next((g for g in groups if g.get("category") == "Additional Skills"), None)
+        extra = next((g for g in groups if g.get("category") in ("Additional Skills", "Also")), None)
         if extra is None:
-            extra = {"category": "Additional Skills", "items": []}
+            extra = {"category": "Also", "items": []}
             groups.append(extra)
-        extra["items"] = [*extra["items"], *added][:14]
+        # Proper terms, not a lowercase keyword dump: a human reads this line too.
+        tidy = [k if any(ch.isupper() for ch in k) else k.title() for k in added]
+        extra["items"] = [*extra["items"], *tidy][:10]
     return added
 
 
@@ -233,9 +253,49 @@ def _trim_to_fit(result: "TailoredResume", job: Job, contact: dict, max_pages: i
     return result
 
 
+REVIEW_SYSTEM = """You are the hiring manager for this posting, reading one resume in 30 seconds.
+Judge only what is on the page against the posting. Return JSON:
+{"fit": 0-100, "verdict": "one line", "gaps": ["must-have the resume does not clearly show"],
+ "fixes": ["specific, truthful change to the resume that would show it, using only facts already in the
+            MASTER PROFILE — or say 'profile lacks this' when nothing supports it"]}
+Score 80+ only if the top must-haves are each visibly proven near the top of the resume."""
+
+
+async def review_draft(job: Job, result: "TailoredResume") -> dict:
+    """A second model pass that reads the rendered resume like a recruiter would (ats.review_pass)."""
+    text = ats.parse_back(result.pdf)
+    must = result.content.get("must_haves") or []
+    verdict = await complete_json(
+        f"POSTING: {job.title} at {job.company}\nMUST-HAVES: {must}\n<<<\n{job.description[:6000]}\n>>>\n\n"
+        f"RESUME AS RENDERED:\n{text[:9000]}",
+        system=REVIEW_SYSTEM, max_tokens=800, context=master.prompt_context())
+    try:
+        verdict["fit"] = int(verdict.get("fit", 0))
+    except (TypeError, ValueError):
+        verdict["fit"] = 0
+    result.content["review"] = verdict
+    return verdict
+
+
 async def tailor_with_retry(job: Job, contact: dict) -> TailoredResume:
     cfg = settings().ats
     result = await tailor(job, contact)
+    if getattr(cfg, "review_pass", False):
+        try:
+            verdict = await review_draft(job, result)
+            fixes = [f for f in verdict.get("fixes", []) if "profile lacks" not in str(f).lower()]
+            if verdict["fit"] < getattr(cfg, "min_review_score", 70) and fixes:
+                retry = await tailor(job, contact, extra_instruction=(
+                    f"A hiring manager scored the previous draft {verdict['fit']}/100: {verdict.get('verdict', '')}. "
+                    "Gaps they saw: " + "; ".join(map(str, verdict.get("gaps", []))) + ". Make these truthful changes "
+                    "using only master-profile facts: " + "; ".join(map(str, fixes))))
+                second = await review_draft(job, retry)
+                if second["fit"] >= verdict["fit"]:
+                    result = retry
+                else:
+                    result.content["review"] = verdict
+        except Exception as error:  # noqa: BLE001 — the review is an improvement step, never a blocker
+            result.content.setdefault("review", {"fit": None, "verdict": f"review skipped: {error}"[:200]})
     # One AI call by default: length is fixed deterministically (_trim_to_fit) and supported
     # keywords are backfilled in _verify. Extra AI rewrites only if retailor_attempts > 0.
     for _ in range(2 if cfg.retailor_attempts else 0):

@@ -135,7 +135,7 @@ def test_supported_job_keywords_are_backfilled_word_for_word():
     content = {"jd_keywords": ["IDS/IPS", "On-call rotation", "Splunk"], "unsupported_keywords": ["Splunk"],
                "skills": [{"category": "Security", "items": ["Incident Response"]}]}
     tailor._verify(content, items)
-    extra = next(g for g in content["skills"] if g["category"] == "Additional Skills")
+    extra = next(g for g in content["skills"] if g["category"] in ("Additional Skills", "Also"))
     assert "IDS/IPS" in extra["items"]
     assert "Splunk" not in extra["items"]  # never claimed without evidence
 
@@ -156,3 +156,39 @@ def test_security_synonyms_count_as_matches(text, keyword):
 
 def test_unrelated_terms_still_missing():
     assert not ats.has_keyword(ats.normalize("Microsoft Sentinel and Defender"), "Splunk")
+
+
+async def test_review_pass_retailors_once_and_keeps_the_better_draft(monkeypatch, tmp_path):
+    from types import SimpleNamespace
+    from resumebot.resume import tailor as t
+
+    def draft(tag):
+        return SimpleNamespace(content={"tag": tag, "must_haves": ["5+ years leading IR"]}, pdf=tmp_path / "r.pdf",
+                               docx=tmp_path / "r.docx", report=SimpleNamespace(keyword_coverage=0.8, missing=[], score=85),
+                               unsupported=[], jd_keywords=[], pages=2)
+    instructions = []
+
+    async def fake_tailor(job, contact, extra_instruction=""):
+        instructions.append(extra_instruction)
+        return draft("second" if extra_instruction else "first")
+    verdicts = iter([{"fit": 55, "verdict": "IR leadership not visible", "gaps": ["team leadership"],
+                      "fixes": ["Lead with the team-of-four bullet", "profile lacks this: CISSP"]},
+                     {"fit": 82, "verdict": "clear", "gaps": [], "fixes": []}])
+
+    async def fake_review(job, result):
+        v = next(verdicts); result.content["review"] = v; return v
+    monkeypatch.setattr(t, "tailor", fake_tailor)
+    monkeypatch.setattr(t, "review_draft", fake_review)
+    monkeypatch.setattr(t, "_pages", lambda r: r.pages)
+    monkeypatch.setattr(t, "settings", lambda: SimpleNamespace(
+        ats=SimpleNamespace(min_keyword_coverage=0.5, retailor_attempts=0, review_pass=True, min_review_score=70)))
+    result = await t.tailor_with_retry(SimpleNamespace(title="IR Manager", company="Acme", description=""), {})
+    assert result.content["tag"] == "second" and result.content["review"]["fit"] == 82
+    assert "Lead with the team-of-four bullet" in instructions[1] and "CISSP" not in instructions[1]
+
+
+def test_contact_line_prints_each_link_once():
+    from resumebot.resume.render import _contact_line
+    line = _contact_line({"city": "Kitchener", "province_state": "ON", "email": "a@b.c",
+                          "github": "https://github.com/x", "portfolio": "https://github.com/x"})
+    assert line.count("github.com/x") == 1

@@ -256,7 +256,9 @@ async def prepare(job: Job) -> tuple[Materials, tailoring.TailoredResume]:
     if settings().ats.include_cover_letter == "always":
         cover = await tailoring.cover_letter(job, contact)
         cover_pdf = _cover_pdf(cover, contact, tr.pdf.parent)
+    review = (tr.content or {}).get("review") or {}
     db.log(f"Tailored resume: ATS {tr.report.score}, keywords {tr.report.keyword_coverage:.0%}"
+           + (f", hiring-manager fit {review['fit']}/100" if review.get("fit") is not None else "")
            + (f", dropped {len(tr.dropped)} unsupported claims" if tr.dropped else ""),
            source=job.source, kind="tailor", job_id=job.id)
     return Materials(tr.pdf, tr.docx, cover, cover_pdf), tr
