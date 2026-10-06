@@ -33,6 +33,8 @@ templates.env.globals["app_outcomes"] = outcomes.APP_OUTCOMES
 
 from .errors import install as install_diagnostics
 install_diagnostics(app, templates)
+from .auth import install as install_auth  # noqa: E402 — password gate for phones / other devices
+install_auth(app)
 
 _bg: set[asyncio.Task] = set()
 

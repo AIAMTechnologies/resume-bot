@@ -40,8 +40,9 @@ class Env(BaseSettings):
     github_username: str = ""
     github_token: str = ""
 
-    dashboard_host: str = "127.0.0.1"
+    dashboard_host: str = "127.0.0.1"   # 0.0.0.0 to reach it from a phone (Wi-Fi / Tailscale); set a password too
     dashboard_port: int = 8765
+    dashboard_password: str = ""        # required from any device other than this Mac when set
 
 
 class SourcePacing(BaseModel):
