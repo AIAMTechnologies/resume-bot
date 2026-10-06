@@ -28,12 +28,16 @@ def find_claude_cli() -> str | None:
     for candidate in (home / ".local/bin/claude", home / ".claude/local/claude"):
         if candidate.exists():
             return str(candidate)
-    # Claude desktop app bundles the CLI; pick the newest version.
-    bundled = sorted(
-        glob.glob(str(home / "Library/Application Support/Claude/claude-code/*/claude.app/Contents/MacOS/claude")),
-        key=lambda p: [int(x) if x.isdigit() else x for x in Path(p).parts[-5].split(".")],
-    )
-    return bundled[-1] if bundled else None
+    # Claude desktop app bundles the CLI; pick the newest version that is actually there. The layout changed
+    # from claude-code/<version>/claude.app to claude-code/<version>/<build>/claude.app with the 2.1.286 update.
+    base = home / "Library/Application Support/Claude/claude-code"
+    found = [Path(p) for pattern in ("*/claude.app/Contents/MacOS/claude", "*/*/claude.app/Contents/MacOS/claude")
+             for p in glob.glob(str(base / pattern)) if os.access(p, os.X_OK)]
+
+    def version(path: Path) -> list:
+        rel = path.relative_to(base).parts[0]  # the <version> folder
+        return [int(x) if x.isdigit() else x for x in rel.split(".")]
+    return str(max(found, key=version)) if found else None
 
 
 class ClaudeCLI(LLM):

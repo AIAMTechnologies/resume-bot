@@ -83,6 +83,11 @@ class TailoredResume:
 _NUM = re.compile(r"\d[\d,.]*\s*%?|\$\s?\d[\d,.]*[kKmM]?")
 
 
+def _bare(number: str) -> str:
+    """'1,078,' → '1078'; '30%' → '30%'; '$5k' → '$5k' — punctuation that is not part of the figure is dropped."""
+    return re.sub(r"[,\s]", "", number).rstrip(".")
+
+
 def _verify(content: dict, items_by_id: dict[int, Any]) -> list[str]:
     """Deterministic truth checks. Mutates content; returns a list of dropped/replaced things."""
     dropped: list[str] = []
@@ -98,6 +103,11 @@ def _verify(content: dict, items_by_id: dict[int, Any]) -> list[str]:
         n = ats.normalize(skill).strip()
         if n in known_skills or any(ats.has_keyword(f" {k} ", skill) for k in known_skills):
             return True
+        # "Kusto Query Language (KQL)": either the name or the abbreviation being a known skill is enough.
+        for part in re.findall(r"\(([^)]+)\)", skill) + [re.sub(r"\s*\([^)]*\)", "", skill)]:
+            pn = ats.normalize(part).strip()
+            if pn and pn != n and (pn in known_skills or any(ats.has_keyword(f" {k} ", part) for k in known_skills)):
+                return True
         # A rewording is fine when every meaningful word is evidenced somewhere in the profile
         # ("Security Metrics", "Network Segmentation"); a new tool or skill is not.
         # Word order doesn't matter ("IDS/IPS" = "IPS/IDS").
@@ -124,7 +134,8 @@ def _verify(content: dict, items_by_id: dict[int, Any]) -> list[str]:
             if section == "experience":
                 e["location"] = src.location
             source_text = " ".join(" ".join(items_by_id[i].bullets) for i in ids if i in items_by_id)
-            source_nums = {n.strip() for n in _NUM.findall(source_text)}
+            # Compare bare numbers: "T1078, T1218)" in the source must cover "T1078/T1218" in the rewrite.
+            source_nums = {_bare(n) for n in _NUM.findall(source_text)}
             clean = []
             for b in e.get("bullets", []):
                 text = b["text"] if isinstance(b, dict) else str(b)
@@ -132,7 +143,7 @@ def _verify(content: dict, items_by_id: dict[int, Any]) -> list[str]:
                 if cited & skills_only_ids:
                     dropped.append(f"bullet attributing a skills-only item to {src.organization or src.title}: {text[:80]}")
                     continue
-                new_nums = {n.strip() for n in _NUM.findall(text)} - source_nums
+                new_nums = {_bare(n) for n in _NUM.findall(text)} - source_nums - {""}
                 if new_nums:
                     dropped.append(f"bullet with unsupported numbers {sorted(new_nums)}: {text[:80]}")
                     continue
@@ -280,22 +291,6 @@ async def review_draft(job: Job, result: "TailoredResume") -> dict:
 async def tailor_with_retry(job: Job, contact: dict) -> TailoredResume:
     cfg = settings().ats
     result = await tailor(job, contact)
-    if getattr(cfg, "review_pass", False):
-        try:
-            verdict = await review_draft(job, result)
-            fixes = [f for f in verdict.get("fixes", []) if "profile lacks" not in str(f).lower()]
-            if verdict["fit"] < getattr(cfg, "min_review_score", 70) and fixes:
-                retry = await tailor(job, contact, extra_instruction=(
-                    f"A hiring manager scored the previous draft {verdict['fit']}/100: {verdict.get('verdict', '')}. "
-                    "Gaps they saw: " + "; ".join(map(str, verdict.get("gaps", []))) + ". Make these truthful changes "
-                    "using only master-profile facts: " + "; ".join(map(str, fixes))))
-                second = await review_draft(job, retry)
-                if second["fit"] >= verdict["fit"]:
-                    result = retry
-                else:
-                    result.content["review"] = verdict
-        except Exception as error:  # noqa: BLE001 — the review is an improvement step, never a blocker
-            result.content.setdefault("review", {"fit": None, "verdict": f"review skipped: {error}"[:200]})
     # One AI call by default: length is fixed deterministically (_trim_to_fit) and supported
     # keywords are backfilled in _verify. Extra AI rewrites only if retailor_attempts > 0.
     for _ in range(2 if cfg.retailor_attempts else 0):
@@ -325,7 +320,36 @@ async def tailor_with_retry(job: Job, contact: dict) -> TailoredResume:
         render.render_pdf(best.content, contact, best.pdf)
         render.render_docx(best.content, contact, best.docx)
         best.report = ats.check(best.pdf, best.docx, best.jd_keywords, contact)
+    # Last: the hiring-manager read of the draft that will actually be sent (after length and keyword fixes).
+    if getattr(cfg, "review_pass", False):
+        best = await _review_and_improve(job, contact, best)
     return best
+
+
+async def _review_and_improve(job: Job, contact: dict, result: TailoredResume) -> TailoredResume:
+    try:
+        verdict = await review_draft(job, result)
+        fixes = [f for f in verdict.get("fixes", []) if "profile lacks" not in str(f).lower()]
+        if verdict["fit"] >= getattr(settings().ats, "min_review_score", 70) or not fixes:
+            return result
+        retry = await tailor(job, contact, extra_instruction=(
+            f"A hiring manager scored the previous draft {verdict['fit']}/100: {verdict.get('verdict', '')}. "
+            "Gaps they saw: " + "; ".join(map(str, verdict.get("gaps", []))) + ". Make these truthful changes "
+            "using only master-profile facts: " + "; ".join(map(str, fixes))))
+        if _pages(retry) > 2:
+            retry = _trim_to_fit(retry, job, contact)
+        second = await review_draft(job, retry)
+        if second["fit"] >= verdict["fit"]:
+            return retry
+        # The first draft was better: put it back on disk (both drafts share the same file paths).
+        render.render_pdf(result.content, contact, result.pdf)
+        render.render_docx(result.content, contact, result.docx)
+        result.report = ats.check(result.pdf, result.docx, result.jd_keywords, contact)
+        result.content["review"] = verdict
+        return result
+    except Exception as error:  # noqa: BLE001 — the review is an improvement step, never a blocker
+        result.content.setdefault("review", {"fit": None, "verdict": f"review skipped: {error}"[:200]})
+        return result
 
 
 OUTREACH_SYSTEM = """Write a LinkedIn connection note (max 280 characters) from a candidate to the

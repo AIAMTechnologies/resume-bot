@@ -192,3 +192,24 @@ def test_contact_line_prints_each_link_once():
     line = _contact_line({"city": "Kitchener", "province_state": "ON", "email": "a@b.c",
                           "github": "https://github.com/x", "portfolio": "https://github.com/x"})
     assert line.count("github.com/x") == 1
+
+
+def test_mitre_ids_and_formatted_numbers_are_not_unsupported_numbers():
+    from types import SimpleNamespace
+    item = SimpleNamespace(id=1, kind="experience", title="Lead", organization="Acme", location="", start="", end="",
+                           bullets=["Mapped the attack to MITRE ATT&CK (T1078, T1218); handled 1,200 alerts."], skills=[], sources=[])
+    content = {"skills": [], "experience": [{"source_ids": [1], "bullets": [
+        {"text": "Mapped activity to MITRE ATT&CK T1078/T1218 across 1200 alerts", "source_ids": [1]},
+        {"text": "Cut alerts by 45%", "source_ids": [1]}]}]}
+    dropped = tailor._verify(content, {1: item})
+    kept = content["experience"][0]["bullets"]
+    assert any("T1078/T1218" in b for b in kept), (kept, dropped)
+    assert not any("45%" in b for b in kept)   # a new figure is still rejected
+
+
+def test_skill_with_abbreviation_in_brackets_counts_when_either_form_is_known():
+    master.merge_items([{"kind": "skill", "title": "Query", "skills": ["KQL"]}], "t")
+    items = {i.id: i for i in master.all_items()}
+    content = {"jd_keywords": [], "unsupported_keywords": [], "skills": [{"category": "Detection", "items": ["Kusto Query Language (KQL)"]}]}
+    tailor._verify(content, items)
+    assert content["skills"][0]["items"] == ["Kusto Query Language (KQL)"]

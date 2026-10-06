@@ -92,3 +92,16 @@ async def test_low_fast_score_skips_the_expensive_second_pass(monkeypatch):
     monkeypatch.setattr(matcher, "complete_json", fake)
     score, _, _ = await matcher.score(Job(source="x", external_id="1", company="c", title="t", url="u"))
     assert score == 30 and calls == [True]  # one cheap call, no main-model call
+
+
+def test_bundled_claude_cli_is_found_in_both_app_layouts(tmp_path, monkeypatch):
+    from resumebot.llm import claude_cli
+    base = tmp_path / "Library/Application Support/Claude/claude-code"
+    for rel in ("2.1.284/claude.app/Contents/MacOS/claude", "2.1.286/f2326db61802/claude.app/Contents/MacOS/claude"):
+        f = base / rel
+        f.parent.mkdir(parents=True)
+        f.write_text("#!/bin/sh\n"); f.chmod(0o755)
+    monkeypatch.setattr(claude_cli.Path, "home", classmethod(lambda cls: tmp_path))
+    monkeypatch.setattr(claude_cli.shutil, "which", lambda name: None)
+    monkeypatch.setattr(claude_cli, "env", lambda: type("E", (), {"claude_cli_path": ""})())
+    assert claude_cli.find_claude_cli().endswith("2.1.286/f2326db61802/claude.app/Contents/MacOS/claude")
