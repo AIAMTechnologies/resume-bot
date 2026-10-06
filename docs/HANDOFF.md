@@ -148,9 +148,13 @@ Thomson Reuters, Mastercard, Visa, PayPal, Capital One, …). Not on Workday or 
 tenant rbc.wd3 exists but the site name is unknown), Scotiabank, Rogers, Bell, TELUS, Deloitte, KPMG, EY.
 - Discovery searches 11 domain terms per site with the Canada/US country facet (facet *name* varies per tenant, ids
   are universal), title-filters before fetching details, and the postings go through normal screening. Applying is
-  still a **prepared card** (`ManualRequired`) — **phase 2 is the applier**: per-company account (email verification
-  code → 🔐 hand-off like Greenhouse), "Autofill with Resume", My Information → My Experience → Questions →
-  Voluntary Disclosures → Review → Submit via the generic form filler.
+  a **prepared card while `pacing.sources.workday.mode: manual`**. **Phase 2 (built Oct 6 evening, not yet run live):**
+  `Workday.apply` opens `/apply`, clicks "Autofill with Resume", creates the candidate-home account (your Gmail +
+  `WORKDAY_PASSWORD` from .env; signs in if it exists), uploads the tailored PDF, fills each step with the generic
+  form filler and clicks Save and Continue until Review, then Submit. Email verification and CAPTCHAs → 🔐 hand-off.
+  The form filler now skips honeypot fields ("this input is for robots only"). To turn it on: `mode: auto` +
+  restart, and **watch the first run** (the Workday dropdowns are `button[aria-haspopup=listbox]`, untested with
+  `_pick_combobox`; unanswered required fields will land in review as questions).
 - Lesson from Oct 6: don't brute-force tenant × site (70k requests, hours). Probe tenant existence with one request
   (404 vs 422), then guess sites from the company's own conventions or its careers page.
 
