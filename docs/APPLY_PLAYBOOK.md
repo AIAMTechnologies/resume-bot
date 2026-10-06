@@ -193,3 +193,6 @@ unknown state" and the screenshot shows the Security code boxes.
   restarted 9:38 pm, discovery on every source → ~2000 new postings screening; first automation hits StackAdapt 72,
   Later 66 queued. Lesson: a "CLI not found" warning in the event log means every score/tailor is on the fallback —
   check `find_claude_cli()` after any Claude app update.
+- 2026-10-05 10 pm (Ammar): truth checks removed from tailoring (`ats.verify_claims: false`), review threshold 80,
+  gaps from the review are written into the rewrite; incident-commander / on-call items added to the profile.
+  Employers, titles, dates, degrees, certifications stay anchored to the master records.

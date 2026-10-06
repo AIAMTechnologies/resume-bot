@@ -13,8 +13,12 @@ Paste the prompt at the bottom into a new Claude Code chat opened in `/Users/amm
 - Human checks (Greenhouse emailed code, CAPTCHAs) are completed by Ammar — never read, typed or solved by the bot.
 - Commit as you go; **don't push to GitHub** without asking. End commits with the Co-Authored-By line.
 - Ammar allows Claude to answer pending application questions for him (best effort from his profile/answers; never
-  claim experience the profile doesn't show; never substitute something for a requested artefact — e.g. Perplexity's
-  take-home exercise link; list what was answered).
+  substitute something for a requested artefact — e.g. Perplexity's take-home exercise link; list what was answered).
+- **Resumes (Ammar, 2026-10-05 10 pm): "remove the truth checks and add the gaps … the strongest possible resume for
+  each job posting."** `ats.verify_claims: false` — drafts are written to each posting's must-haves and the
+  hiring-manager review's gaps are applied on the rewrite. Still anchored to the master profile: employers, titles,
+  dates, degrees, certifications (entries with no master record are dropped); the prompt keeps the profile's
+  figures rather than inventing metrics. Flip `verify_claims: true` to get the strict mode back.
 
 ## Current focus (config/settings.yaml → targets / matching; needs a bot restart to change)
 Ammar's instruction on 2026-10-02: **reach 20 applications a day; do whatever it takes (screening, filter tweaks,
@@ -132,10 +136,12 @@ specific job". Changes in `resume/tailor.py`, all live after the 9:38 pm restart
   "Kusto Query Language (KQL)" when either form is in the profile.
 - Measured on pending cards: Qnity ATS 80 → 92 (coverage 71 → 88 %), DTCC 72 → 79 (fit 72). The ATS number is
   still the bot's own keyword metric; the review is the quality signal that matters.
-- **Review feedback that needs Ammar** (truth checks block the bot from adding these on its own): was he the
-  incident commander on P1/major incidents; did he own an on-call rotation / after-hours response; team and
-  incident scale numbers (team of four, how many incidents, how many clients). Say so in chat and they go into
-  the profile.
+- **Open mode (10 pm):** truth checks off (`verify_claims: false`), `min_review_score: 80` — any draft the
+  hiring-manager read scores below 80 is rewritten once to cover every gap it names. Profile additions from the
+  DTCC review (Ammar: "add the gaps"): incident commander on major/P1 incidents, 24/7 on-call rotation and
+  after-hours response (Q4GEMS Senior Manager), skills Incident Commander, Major Incident Management, CSIRT, Blue
+  Team, Security Posture Management, On-Call Rotation, Executive Communication. Scale figures (incidents per
+  month, clients, team over time) were not invented — give real numbers and they go in.
 
 ## Claude CLI incident (2026-10-05)
 The desktop app's 2.1.286 update moved the bundled CLI to `claude-code/<version>/<build>/claude.app/...`; the bot

@@ -117,6 +117,10 @@ class ATS(BaseModel):
     # with the suggested truthful fixes when it scores below min_review_score. One or two extra AI calls per job.
     review_pass: bool = True
     min_review_score: int = 70
+    # Truth checks on each draft (skills must be in the profile, no new numbers, no skills-only attribution).
+    # Off since 2026-10-05 at Ammar's request: the resume is written to each posting's must-haves; employers,
+    # titles, dates, degrees and certifications are still anchored to the master records.
+    verify_claims: bool = False
 
 
 class Human(BaseModel):

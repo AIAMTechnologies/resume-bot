@@ -213,3 +213,25 @@ def test_skill_with_abbreviation_in_brackets_counts_when_either_form_is_known():
     content = {"jd_keywords": [], "unsupported_keywords": [], "skills": [{"category": "Detection", "items": ["Kusto Query Language (KQL)"]}]}
     tailor._verify(content, items)
     assert content["skills"][0]["items"] == ["Kusto Query Language (KQL)"]
+
+
+def test_open_mode_keeps_gap_claims_but_anchors_titles_and_dates():
+    master.merge_items([{"kind": "experience", "title": "Security Manager", "organization": "Beta Corp",
+                         "start": "2021-01", "end": "Present", "bullets": ["Ran the incident response function"],
+                         "skills": ["Incident Response"]}], "test")
+    src = next(i for i in master.all_items() if i.organization == "Beta Corp")
+    content = {
+        "skills": [{"category": "Ops", "items": ["Incident Response", "Incident Commander", "CSIRT"]}],
+        "experience": [{"source_ids": [src.id], "title": "Head of Security", "organization": "Beta Corp", "start": "2019",
+                        "bullets": [{"text": "Served as incident commander on P1 incidents", "source_ids": [src.id]},
+                                    {"text": "Owned the 24/7 on-call rotation", "source_ids": [src.id]}]}],
+        "certifications": [{"source_ids": [99999], "title": "CISSP", "organization": "ISC2"}],
+    }
+    dropped = tailor._verify(content, {i.id: i for i in master.all_items()}, strict=False)
+    exp = content["experience"][0]
+    assert exp["title"] == "Security Manager" and exp["start"] == "2021-01"   # still the master record
+    assert len(exp["bullets"]) == 2                                            # gap claims kept
+    assert content["skills"][0]["items"] == ["Incident Response", "Incident Commander", "CSIRT"]
+    assert content["certifications"] == []                                     # no invented certifications
+    assert dropped == ["certifications:CISSP (no source)"]
+    assert "Rules:" in tailor.tailor_system(strict=False) and "Absolute rules" in tailor.tailor_system(strict=True)

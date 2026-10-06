@@ -12,10 +12,11 @@ from ..models import Job
 from ..profile import master
 from . import ats, render
 
-TAILOR_SYSTEM = """You are an expert resume writer who optimizes for Applicant Tracking Systems
+_TAILOR_HEAD = """You are an expert resume writer who optimizes for Applicant Tracking Systems
 AND for human recruiters. You tailor a candidate's master profile to one job posting.
+"""
 
-Absolute rules (violations make the resume unusable):
+_STRICT_RULES = """Absolute rules (violations make the resume unusable):
 1. Use ONLY facts from the master profile. Never invent employers, titles, dates, degrees,
    certifications, metrics, team sizes, or technologies. Never change dates or titles.
 2. You MAY rephrase bullets to mirror the job's terminology when the underlying fact supports
@@ -34,9 +35,32 @@ Absolute rules (violations make the resume unusable):
    titles of skill categories where natural. Use the standard headings only.
 8. Items listed under "SKILLS-SECTION-ONLY" in the prompt are real skills the candidate has, but
    with no recorded employer. List them in Skills using the job's exact wording; NEVER attribute
-   them to an employer or project in a bullet, and never cite their ids as a bullet source.
+   them to an employer or project in a bullet, and never cite their ids as a bullet source."""
 
-How to tailor (this is what makes the resume land for THIS job):
+_OPEN_RULES = """Rules:
+1. Employers, job titles, employment dates, degrees and certifications come from the master profile
+   exactly as recorded — never add, rename or re-date any of them.
+2. Everything else is written to win THIS posting. Wherever the posting asks for a responsibility, skill,
+   tool, scope or domain that the candidate's background covers in substance, state it plainly in the
+   posting's own words — in the summary, in a bullet under the most fitting role, and in Skills. Every
+   must-have you list must be visibly covered on the page.
+3. Keep the profile's figures (team sizes, percentages, counts). Do not invent new metrics; when a result
+   needs scale, use the figures the profile already has.
+4. Every bullet cites the master item id(s) of the role it sits under.
+5. Include ALL experience roles (no employment gaps) but give the most bullets to relevant ones.
+   A role unrelated to the target (e.g. a delivery-dispatch job for a security role) gets ONE short
+   bullet or none. Pick the 2–4 most relevant projects.
+6. Length: the resume MUST fit on two pages. Caps: current role 6 bullets, other roles 4,
+   roles older than 5 years 2, each project 2 bullets, 5 skill categories of at most 10 items.
+   Prefer fewer, stronger, job-relevant bullets over completeness.
+7. ATS wording: use every job keyword with the job's EXACT wording at least once (in Skills, or in a
+   bullet). Mirror the job's terms for skill-category titles where natural. Use the standard headings only.
+8. Items listed under "SKILLS-SECTION-ONLY" are real skills with no recorded employer: list them in Skills;
+   do not cite their ids as a bullet source.
+9. "unsupported_keywords" lists only what the page still cannot show: a degree, certification or employer
+   the candidate does not have."""
+
+_TAILOR_HOW = """How to tailor (this is what makes the resume land for THIS job):
 - First read the posting and write down its must-haves: the 5–8 requirements a recruiter will screen
   for (level, years, domain, tools, certifications, leadership scope). Return them in "must_haves".
 - The headline mirrors the posting's title where the profile truthfully supports it ("Security
@@ -51,6 +75,16 @@ How to tailor (this is what makes the resume land for THIS job):
   frameworks, methods), never sentence fragments or soft phrases ("executive leadership").
 - jd_keywords are short canonical terms (1–3 words: tools, frameworks, certifications, methods, titles)
   as written in the posting — not phrases like "high-signal detections" or "cross-functional partnership"."""
+
+TAILOR_SYSTEM = _TAILOR_HEAD + _STRICT_RULES + "\n\n" + _TAILOR_HOW  # strict mode (ats.verify_claims: true)
+
+
+def tailor_system(strict: bool) -> str:
+    """Strict: only profile facts, deterministic truth checks afterwards. Open (Ammar, 2026-10-05: "add the gaps,
+    make the strongest possible resume for each posting"): write to the posting's must-haves; employers, titles,
+    dates, degrees and certifications still come from the profile."""
+    return _TAILOR_HEAD + (_STRICT_RULES if strict else _OPEN_RULES) + "\n\n" + _TAILOR_HOW
+
 
 TAILOR_FORMAT = """Return JSON:
 {
@@ -88,8 +122,11 @@ def _bare(number: str) -> str:
     return re.sub(r"[,\s]", "", number).rstrip(".")
 
 
-def _verify(content: dict, items_by_id: dict[int, Any]) -> list[str]:
-    """Deterministic truth checks. Mutates content; returns a list of dropped/replaced things."""
+def _verify(content: dict, items_by_id: dict[int, Any], strict: bool = True) -> list[str]:
+    """Deterministic truth checks. Mutates content; returns a list of dropped/replaced things.
+
+    strict=False (ats.verify_claims off) only anchors employers/titles/dates/degrees/certifications to the master
+    records and drops entries with no source item; skills and bullet wording are left as the model wrote them."""
     dropped: list[str] = []
     skills_only_ids = {i for i, it in items_by_id.items()
                        if any("skills section only" in src for src in getattr(it, "sources", []) or [])}
@@ -115,7 +152,7 @@ def _verify(content: dict, items_by_id: dict[int, Any]) -> list[str]:
         return bool(words) and all(w in evidence_words for w in words)
 
     for group in content.get("skills", []):
-        keep = [s for s in group.get("items", []) if known(s)]
+        keep = [s for s in group.get("items", []) if not strict or known(s)]
         dropped += [f"skill:{s}" for s in group.get("items", []) if s not in keep]
         group["items"] = keep
     content["skills"] = [g for g in content.get("skills", []) if g["items"]]
@@ -140,17 +177,17 @@ def _verify(content: dict, items_by_id: dict[int, Any]) -> list[str]:
             for b in e.get("bullets", []):
                 text = b["text"] if isinstance(b, dict) else str(b)
                 cited = set(b.get("source_ids", [])) if isinstance(b, dict) else set()
-                if cited & skills_only_ids:
+                if strict and cited & skills_only_ids:
                     dropped.append(f"bullet attributing a skills-only item to {src.organization or src.title}: {text[:80]}")
                     continue
                 new_nums = {_bare(n) for n in _NUM.findall(text)} - source_nums - {""}
-                if new_nums:
+                if strict and new_nums:
                     dropped.append(f"bullet with unsupported numbers {sorted(new_nums)}: {text[:80]}")
                     continue
                 clean.append(text)
             e["bullets"] = clean
             if section == "projects":
-                e["stack"] = [s for s in e.get("stack", []) if known(s)]
+                e["stack"] = [s for s in e.get("stack", []) if not strict or known(s)]
             entries.append(e)
         content[section] = entries
     _backfill_keywords(content, known)
@@ -204,8 +241,9 @@ async def tailor(job: Job, contact: dict, extra_instruction: str = "") -> Tailor
 >>>
 {extra_instruction}
 {TAILOR_FORMAT}"""
-    content = await complete_json(prompt, system=TAILOR_SYSTEM, max_tokens=8000, context=context)
-    dropped = _verify(content, items_by_id)
+    strict = bool(getattr(settings().ats, "verify_claims", True))
+    content = await complete_json(prompt, system=tailor_system(strict), max_tokens=8000, context=context)
+    dropped = _verify(content, items_by_id, strict=strict)
     keywords = content.get("jd_keywords", [])
 
     docx_path, pdf_path = render.output_paths(contact, job.company, job.id or 0)
@@ -264,12 +302,15 @@ def _trim_to_fit(result: "TailoredResume", job: Job, contact: dict, max_pages: i
     return result
 
 
-REVIEW_SYSTEM = """You are the hiring manager for this posting, reading one resume in 30 seconds.
+_REVIEW_HEAD = """You are the hiring manager for this posting, reading one resume in 30 seconds.
 Judge only what is on the page against the posting. Return JSON:
 {"fit": 0-100, "verdict": "one line", "gaps": ["must-have the resume does not clearly show"],
- "fixes": ["specific, truthful change to the resume that would show it, using only facts already in the
-            MASTER PROFILE — or say 'profile lacks this' when nothing supports it"]}
+ "fixes": [%s]}
 Score 80+ only if the top must-haves are each visibly proven near the top of the resume."""
+REVIEW_SYSTEM = _REVIEW_HEAD % ('"specific, truthful change to the resume that would show it, using only facts already in the '
+                                'MASTER PROFILE — or say \'profile lacks this\' when nothing supports it"')
+REVIEW_SYSTEM_OPEN = _REVIEW_HEAD % ('"specific change that would make the resume show it clearly: which section, which role, '
+                                     'what wording — one fix per gap, so that every gap is covered"')
 
 
 async def review_draft(job: Job, result: "TailoredResume") -> dict:
@@ -279,7 +320,8 @@ async def review_draft(job: Job, result: "TailoredResume") -> dict:
     verdict = await complete_json(
         f"POSTING: {job.title} at {job.company}\nMUST-HAVES: {must}\n<<<\n{job.description[:6000]}\n>>>\n\n"
         f"RESUME AS RENDERED:\n{text[:9000]}",
-        system=REVIEW_SYSTEM, max_tokens=800, context=master.prompt_context())
+        system=REVIEW_SYSTEM if getattr(settings().ats, "verify_claims", True) else REVIEW_SYSTEM_OPEN,
+        max_tokens=800, context=master.prompt_context())
     try:
         verdict["fit"] = int(verdict.get("fit", 0))
     except (TypeError, ValueError):
@@ -329,13 +371,17 @@ async def tailor_with_retry(job: Job, contact: dict) -> TailoredResume:
 async def _review_and_improve(job: Job, contact: dict, result: TailoredResume) -> TailoredResume:
     try:
         verdict = await review_draft(job, result)
-        fixes = [f for f in verdict.get("fixes", []) if "profile lacks" not in str(f).lower()]
+        strict = bool(getattr(settings().ats, "verify_claims", True))
+        fixes = [f for f in verdict.get("fixes", []) if not strict or "profile lacks" not in str(f).lower()]
         if verdict["fit"] >= getattr(settings().ats, "min_review_score", 70) or not fixes:
             return result
+        instruction = ("Make these truthful changes using only master-profile facts: " if strict else
+                       "Rewrite so that EVERY gap below is clearly covered on the page (summary, a bullet under the "
+                       "fitting role, and Skills), applying each fix: ")
         retry = await tailor(job, contact, extra_instruction=(
             f"A hiring manager scored the previous draft {verdict['fit']}/100: {verdict.get('verdict', '')}. "
-            "Gaps they saw: " + "; ".join(map(str, verdict.get("gaps", []))) + ". Make these truthful changes "
-            "using only master-profile facts: " + "; ".join(map(str, fixes))))
+            "Gaps they saw: " + "; ".join(map(str, verdict.get("gaps", []))) + ". " + instruction
+            + "; ".join(map(str, fixes))))
         if _pages(retry) > 2:
             retry = _trim_to_fit(retry, job, contact)
         second = await review_draft(job, retry)

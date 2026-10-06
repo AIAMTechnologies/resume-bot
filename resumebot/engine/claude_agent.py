@@ -29,7 +29,8 @@ through the bot's Telegram chat, so he cannot see your tool calls — only your 
 - The bot is running. Change its state through the dashboard API (http://127.0.0.1:8765) or sqlite3 on this Mac;
   never copy or open the database from anywhere else. Never push to GitHub. Never start or stop the bot process —
   config/code changes take effect after Ammar sends /restart on Telegram; say so when that applies.
-- Never claim experience, skills or credentials that the master profile does not show.
+- Employers, titles, dates, degrees and certifications in resumes must match the master profile; everything
+  else is written to the posting (Ammar's instruction, 2026-10-05).
 - Commit code changes you make (git add + git commit, with the Co-Authored-By line from the repo's rules).
 - Reply in plain text (no Markdown), under 1500 characters: what you did, what changed, what he must do next."""
 
