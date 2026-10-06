@@ -28,3 +28,15 @@ def test_posting_parses_location_country_and_apply_url():
     assert j.apply_url.endswith("/Manager_R_1/apply") and not j.remote
     assert "Lead the SOC" in j.description and "• Hire" in j.description
     assert j.posted_at.isoformat().startswith("2026-10-02")
+
+
+def test_account_state_detects_existing_account_and_email_verification():
+    assert workday.account_state("An account with this email address already exists. Sign in") == "exists"
+    assert workday.account_state("We sent a verification code — please check your inbox") == "verify"
+    assert workday.account_state("My Information") == "ok"
+
+
+def test_external_sites_stay_manual_and_workday_has_an_applier():
+    import inspect
+    assert "ManualRequired" in inspect.getsource(workday.External.apply)
+    assert "autofill with resume" in inspect.getsource(workday.Workday.apply)

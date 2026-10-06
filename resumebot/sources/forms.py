@@ -259,8 +259,13 @@ AUTOFILL_RE = re.compile(r"autofill|auto-fill|parse your resume|import from", re
 BUSY_RE = r"parsing your resume|uploading|autofilling"
 
 
+HONEYPOT_RE = re.compile(r"robots? only|do not (fill|enter|complete)|honeypot|leave (this )?(field )?(blank|empty)", re.I)
+
+
 async def _scan(ctx: ApplyContext, root_selector: str, start: int) -> list[dict]:
-    return await ctx.page.evaluate(SCAN_JS, [root_selector, start])
+    """Visible fields under root_selector, minus bot traps (a field whose label tells humans not to fill it)."""
+    fields = await ctx.page.evaluate(SCAN_JS, [root_selector, start])
+    return [x for x in fields if not HONEYPOT_RE.search(x.get("label", "") or "")]
 
 
 def _locator(ctx: ApplyContext, field: dict, index: int | None = None) -> "Locator":

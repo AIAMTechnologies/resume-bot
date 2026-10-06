@@ -400,7 +400,8 @@ async def _apply_job(job: Job, dry_run: bool = False, draft_version: str | None 
         db.log(f"Tailoring failed: {e}", level="error", source=job.source, kind="tailor", job_id=job.id)
         return None
 
-    if job.source in ASSIST_SOURCES or job.source in ("workday", "external"):
+    workday_manual = job.source == "workday" and getattr(settings().pacing.sources.get("workday"), "mode", "manual") == "manual"
+    if job.source in ASSIST_SOURCES or job.source == "external" or workday_manual:
         # Prepared for you, submitted by you — no browser, no LinkedIn session involved.
         if dry_run:
             job.status, job.status_reason, job.updated_at = prior_status, prior_reason, utcnow()
