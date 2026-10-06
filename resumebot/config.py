@@ -87,6 +87,12 @@ class Targets(BaseModel):
     require_title_keywords: list[str] = Field(default_factory=list)
     # One sentence on what you want next; shown to the AI scorer so off-target roles score lower.
     focus: str = ""
+    # Titles containing one of these skip the level requirement (e.g. automation/controls engineer roles that
+    # are individual-contributor by nature but are a separate target track).
+    level_exempt_keywords: list[str] = Field(default_factory=list)
+    # Per-category pay floors: [{title_regex: "automation|controls|plc|scada", min_salary: 120000}] — the first
+    # matching entry replaces min_salary for that posting.
+    salary_floors: list[dict] = Field(default_factory=list)
     exclude_companies: list[str] = Field(default_factory=list)
     min_salary_cad: int | None = None   # legacy name
     min_salary: int | None = None       # skip jobs whose posted pay range tops out below this

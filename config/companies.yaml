@@ -68,6 +68,17 @@ greenhouse:
   - clutch
   - flipp
   - kaseya
+  # automation / controls / manufacturing engineering (US track, added 2026-10-05; no defense contractors)
+  - divergent
+  - redwoodmaterials
+  - apptronik
+  - lucidmotors
+  - relativity
+  - nuro
+  - ginkgobioworks
+  - pathrobotics
+  - figureai
+  - kodiak
 lever:
   - anchorage
   - sysdig
@@ -86,6 +97,10 @@ lever:
   # added 2026-10-03 (Canadian postings, incl. EQ Bank security managers)
   - eqbank
   - cyderes
+  # automation / controls / manufacturing engineering (US track, added 2026-10-05; no defense contractors)
+  - brightmachines
+  - waabi
+  - velo3d
 smartrecruiters:
   # slug = companyIdentifier from careers.smartrecruiters.com/{slug}
   []
@@ -155,3 +170,7 @@ ashby:
   - trulioo
   - thinkific
   - rewind
+  # automation / controls / manufacturing engineering (US track, added 2026-10-05; no defense contractors)
+  - formenergy
+  - 1x
+  - helion

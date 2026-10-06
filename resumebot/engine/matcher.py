@@ -109,14 +109,30 @@ def auto_apply_bar(job: Job) -> int:
 
 
 def level_ok(title: str) -> bool:
-    """targets.require_title_keywords (e.g. manager, head of): the title must contain one, as whole words."""
-    required = settings().targets.require_title_keywords
-    return not required or any(re.search(rf"\b{re.escape(norm(k))}\b", norm(title)) for k in required if norm(k))
+    """targets.require_title_keywords (e.g. manager, head of): the title must contain one, as whole words —
+    unless it belongs to an exempt track (targets.level_exempt_keywords, e.g. automation/controls engineering)."""
+    t = settings().targets
+    required = t.require_title_keywords
+    if not required:
+        return True
+    title_n = norm(title)
+    if any(re.search(rf"\b{re.escape(norm(k))}\b", title_n) for k in getattr(t, "level_exempt_keywords", []) if norm(k)):
+        return True
+    return any(re.search(rf"\b{re.escape(norm(k))}\b", title_n) for k in required if norm(k))
+
+
+def salary_floor(job: Job) -> int | None:
+    """The pay floor for this posting: a category override (targets.salary_floors) or the general min_salary."""
+    t = settings().targets
+    for entry in getattr(t, "salary_floors", []):
+        if re.search(str(entry.get("title_regex", "")), job.title or "", re.I):
+            return int(entry.get("min_salary") or 0) or None
+    return t.min_salary or t.min_salary_cad
 
 
 def salary_ok(job: Job) -> tuple[bool, str]:
     from .salary import below_floor
-    floor = settings().targets.min_salary or settings().targets.min_salary_cad
+    floor = salary_floor(job)
     low, top = below_floor(job.salary, job.description, floor)
     return (False, f"pay below ${floor:,} (posted up to ${top:,.0f})") if low else (True, "")
 

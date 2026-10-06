@@ -185,3 +185,15 @@ def test_us_only_roles_need_the_higher_bar_and_canada_eligible_ones_do_not(monke
     assert matcher.auto_apply_bar(job("Remote (United States | Canada)")) == 60
     assert matcher.auto_apply_bar(job("Toronto, ON")) == 60
     assert matcher.auto_apply_bar(job("Remote")) == 60
+
+
+def test_automation_track_skips_the_level_rule_and_uses_its_own_pay_floor(monkeypatch):
+    from types import SimpleNamespace
+    targets = SimpleNamespace(require_title_keywords=["manager", "head of"], level_exempt_keywords=["controls engineer", "plc", "automation engineer"],
+                              salary_floors=[{"title_regex": "automation|controls|plc", "min_salary": 120000}], min_salary=150000, min_salary_cad=None)
+    monkeypatch.setattr(matcher, "settings", lambda: SimpleNamespace(targets=targets))
+    assert matcher.level_ok("Senior Controls Engineer") and matcher.level_ok("PLC Programmer") and matcher.level_ok("Automation Engineer")
+    assert not matcher.level_ok("Senior Security Engineer")
+    job = lambda title: Job(source="x", external_id="1", company="c", title=title, url="u", location="Austin, TX")  # noqa: E731
+    assert matcher.salary_floor(job("Controls Engineer")) == 120000
+    assert matcher.salary_floor(job("Security Operations Manager")) == 150000
