@@ -196,3 +196,6 @@ unknown state" and the screenshot shows the Security code boxes.
 - 2026-10-05 10 pm (Ammar): truth checks removed from tailoring (`ats.verify_claims: false`), review threshold 80,
   gaps from the review are written into the rewrite; incident-commander / on-call items added to the profile.
   Employers, titles, dates, degrees, certifications stay anchored to the master records.
+- 2026-10-05 10:35 pm: bot restarted on open mode. Evening total 11 submitted (Twilio ×2, Later, Snowflake, Datadog,
+  Anthropic ×3, GreenShield card, …) — all without codes. Magnet Forensics (Lever, Waterloo) hit the Lever CAPTCHA
+  hand-off while Ammar was away and failed after 20 min; re-queue it (job 14576) only when he is at the Mac.
