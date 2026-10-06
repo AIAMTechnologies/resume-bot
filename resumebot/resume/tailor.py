@@ -47,9 +47,11 @@ _OPEN_RULES = """Rules:
 3. Keep the profile's figures (team sizes, percentages, counts). Do not invent new metrics; when a result
    needs scale, use the figures the profile already has.
 4. Every bullet cites the master item id(s) of the role it sits under.
-5. Include ALL experience roles (no employment gaps) but give the most bullets to relevant ones.
-   A role unrelated to the target (e.g. a delivery-dispatch job for a security role) gets ONE short
-   bullet or none. Pick the 2–4 most relevant projects.
+5. Include every role that builds the case and keep the timeline continuous (no unexplained gaps).
+   A concurrent side role or an unrelated job (e.g. a delivery-dispatch job for a security role) that
+   leaves no gap is omitted entirely; one that would leave a gap gets ONE short bullet. Pick the 2–4 most
+   relevant projects. State the total years of relevant experience in the summary when the posting asks
+   for a minimum.
 6. Length: the resume MUST fit on two pages. Caps: current role 6 bullets, other roles 4,
    roles older than 5 years 2, each project 2 bullets, 5 skill categories of at most 10 items.
    Prefer fewer, stronger, job-relevant bullets over completeness.
