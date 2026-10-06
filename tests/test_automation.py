@@ -76,7 +76,8 @@ async def test_discovery_only_checks_due_enabled_sources(monkeypatch):
     discover = AsyncMock()
     monkeypatch.setattr(pipeline, 'discover', discover)
     await scheduler.discovery_loop()
-    discover.assert_awaited_once_with('greenhouse')
+    # Workday (manual apply) is still discovered — its postings become prepared cards.
+    assert sorted(c.args[0] for c in discover.await_args_list) == ['greenhouse', 'workday']
 
 
 async def test_automated_start_launches_expected_workers(monkeypatch):

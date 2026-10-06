@@ -44,7 +44,7 @@ async def discovery_loop():
         if db.kv_get("global_pause"):
             return "Global pause is on"
         for name, cfg in settings().pacing.sources.items():
-            if not cfg.enabled or name in ("workday",):
+            if not cfg.enabled:
                 continue
             st = db.source_state(name)
             if st.paused:

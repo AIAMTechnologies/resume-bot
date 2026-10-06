@@ -68,6 +68,9 @@ _TAILOR_HOW = """How to tailor (this is what makes the resume land for THIS job)
 - The headline mirrors the posting's title where the profile truthfully supports it ("Security
   Operations Manager", "Controls Engineer"), never a title the candidate didn't hold as a claim of
   employment — it is a positioning line, not a job title.
+- If the current title reads junior next to the previous one, the summary frames the move the way the
+  profile explains it (a deliberate step into enterprise-scale work), and the current role's first bullet
+  shows scope and ownership — never let it read as a demotion.
 - The summary answers the top 3 must-haves in the posting's own words, with the strongest proof from the
   profile (team size, programs built, audits passed, systems delivered). No filler adjectives.
 - Order bullets inside each role by relevance to the must-haves; lead with the ones that prove them.

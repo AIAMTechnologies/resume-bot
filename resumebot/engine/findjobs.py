@@ -23,7 +23,7 @@ def running() -> bool:
 def sources_to_search() -> list[str]:
     out = []
     for name, cfg in settings().pacing.sources.items():
-        if not cfg.enabled or cfg.mode == "manual" or name == "workday":
+        if not cfg.enabled or (cfg.mode == "manual" and name != "workday"):
             continue
         if name in BROWSER_SOURCES and db.source_state(name).paused:
             continue
