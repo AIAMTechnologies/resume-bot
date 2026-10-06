@@ -199,3 +199,5 @@ unknown state" and the screenshot shows the Security code boxes.
 - 2026-10-05 10:35 pm: bot restarted on open mode. Evening total 11 submitted (Twilio ×2, Later, Snowflake, Datadog,
   Anthropic ×3, GreenShield card, …) — all without codes. Magnet Forensics (Lever, Waterloo) hit the Lever CAPTCHA
   hand-off while Ammar was away and failed after 20 min; re-queue it (job 14576) only when he is at the Mac.
+- 2026-10-06: Oct 5 closed at 11 submitted. Rejection analysis (see HANDOFF) — the knockout is the US sponsorship
+  question, decision pending. Dashboard opened to the phone behind a password; bot restarted 6:08 pm for it.

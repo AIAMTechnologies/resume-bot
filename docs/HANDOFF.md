@@ -69,6 +69,11 @@ resume additions)** within "Canada, management step-up, $150k+".
   Terminal.app via osascript timed out (automation permission) — ask Ammar to start it from his own Terminal if it recurs.
 
 ## Controlling the bot from the phone (added 2026-10-05)
+- **Dashboard on the phone (2026-10-06):** `.env` has `DASHBOARD_HOST=0.0.0.0` and a `DASHBOARD_PASSWORD`. Anything that
+  is not this Mac (loopback) gets `/login` (30-day cookie; `web/auth.py`); the bot's own scripts and `curl` on the Mac
+  need nothing. Home Wi-Fi: http://192.168.24.105:8765 (the Mac's LAN address — may change; `ipconfig getifaddr en0`).
+  Away from home: Tailscale is installed but was **logged out** on Oct 6 — Ammar signs in on the Mac and phone, then
+  the same port works on the Mac's tailnet address. Layout checked at phone width (nav wraps, tabs fit).
 - **Telegram, plain words:** any non-command message goes to `notify/assistant.py`: the fast model maps it to one of
   the built-in actions (status, today, cards, find_jobs, screen, pause/resume a source, queue/skip/mark-applied a
   job, approve/skip a review item, answer a question, restart). Low confidence or anything else → Claude Code.
@@ -120,6 +125,17 @@ PLCs, SCADA, Industrial Automation, Controls Engineering, Cloud-Connected PLCs, 
   marketing automation and score low — fine, the scorer handles that.
 - **Caveat for Ammar:** his B.Tech is "Automation Engineering Technology". He should confirm TN "Engineer"
   eligibility with an immigration lawyer before relying on these roles.
+
+## Why applications get rejected (2026-10-06 analysis of all 59 submissions, 14 rejections)
+- 31 US applications answered "not authorized / needs sponsorship": **10 rejected** (Datadog ×3 within 2–33 h, SoFi 14 h,
+  Huntress, Zscaler, Ripple, Abnormal, Writer, Anthropic Incident Manager), the other 21 silent — ATS knockout rules,
+  not the resume (rejected avg ATS 74 vs 72). 8 US applications with no work-rights question: 2 rejected (Clark fit,
+  PwC requisition cancelled). 20 Canada-eligible: 2 rejected (Lightspeed — our wrong "not eligible" answer, fixed;
+  ElevenLabs sales-engineering, pre-focus). **0 interviews overall**; most Canada applications were Oct 1 junior roles.
+- **Decision pending with Ammar:** how to answer the US sponsorship knockout (TN needs only an employer letter; config
+  answers "Yes, needs sponsorship"). Options given: answer "No sponsorship required" + TN explanation; or route US
+  roles with the knockout to review instead of auto-submitting; or keep as is.
+- HMB COO and Dispatch Manager profile items are hidden (Ammar: "no noise"), so they are off every resume.
 
 ## Resume quality pipeline (2026-10-05 evening)
 Ammar: "make the resume creation process better … ensure that for each job posting you are tailoring it for that
