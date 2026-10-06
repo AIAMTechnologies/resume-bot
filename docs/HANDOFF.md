@@ -132,9 +132,10 @@ PLCs, SCADA, Industrial Automation, Controls Engineering, Cloud-Connected PLCs, 
   not the resume (rejected avg ATS 74 vs 72). 8 US applications with no work-rights question: 2 rejected (Clark fit,
   PwC requisition cancelled). 20 Canada-eligible: 2 rejected (Lightspeed — our wrong "not eligible" answer, fixed;
   ElevenLabs sales-engineering, pre-focus). **0 interviews overall**; most Canada applications were Oct 1 junior roles.
-- **Decision pending with Ammar:** how to answer the US sponsorship knockout (TN needs only an employer letter; config
-  answers "Yes, needs sponsorship"). Options given: answer "No sponsorship required" + TN explanation; or route US
-  roles with the knockout to review instead of auto-submitting; or keep as is.
+- **Ammar's decision (2026-10-06, option 1): US sponsorship question is answered "No"** — TN needs only an employer
+  support letter — with the TN explanation wherever a text field allows (`config/answers.yaml`, custom answers).
+  "Are you authorized to work in the US?" stays "No" (true today), so forms that require a Yes there still knock out;
+  "must be authorized without sponsorship — do you meet this?" stays "No". The US-only auto-apply bar stays 75.
 - HMB COO and Dispatch Manager profile items are hidden (Ammar: "no noise"), so they are off every resume.
 
 ## Resume quality pipeline (2026-10-05 evening)
