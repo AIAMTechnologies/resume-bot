@@ -105,7 +105,9 @@ resume additions)** within "Canada, management step-up, $150k+".
   to the master profile: ISO 27001, PCI DSS, NIST 800-53, GDPR/PIPEDA, AWS, GCP, Kubernetes/containers,
   vulnerability-management program, CVSS, OWASP/AppSec, vendor security reviews, change management, mentoring,
   hiring, performance reviews, budget/vendor management (plus SOAR, runbooks, RCA, SaaS security as standard terms
-  for documented work). **Not confirmed: Terraform / infrastructure as code, HIPAA, FedRAMP.** Projected average on
+  for documented work). **Confirmed 2026-10-06 (late):** Terraform, ServiceNow, Azure DevOps, Confluence, Tenable, Okta; Scrum/sprints;
+  disaster recovery built for four client companies; a wealth-management client at Q4GEMS; 800+ endpoints at Gore
+  Mutual; **CISSP earned (2026)**. No French, no security clearance (saved as answers). Not confirmed: HIPAA, FedRAMP. Projected average on
   the same postings: 76.
 
 ## Automation / controls engineering track (added 2026-10-05, US)
@@ -157,6 +159,12 @@ tenant rbc.wd3 exists but the site name is unknown), Scotiabank, Rogers, Bell, T
   `_pick_combobox`; unanswered required fields will land in review as questions).
 - Lesson from Oct 6: don't brute-force tenant × site (70k requests, hours). Probe tenant existence with one request
   (404 vs 422), then guess sites from the company's own conventions or its careers page.
+
+## 90+ ATS target for Workday cards (2026-10-06, late evening)
+Ammar: "before you turn workday on make the ats scores 90 and above". `ats.min_keyword_coverage: 0.86`,
+`retailor_attempts: 2` (score = 30 + 70 × coverage). 272 Canadian Workday postings were term-counted against the
+profile; wording-level gaps were added as skills, and the facts above came from Ammar. First card under the target:
+CPP Investments Lead, Security Operations — ATS 93. Workday mode is `assist` (cards); `auto` runs the applier.
 
 ## Other changes 2026-10-06
 - `min_salary` lowered to **$130,000** (Ammar). 26 pay-skipped manager roles (posted max ≥ $130k) re-screened.
