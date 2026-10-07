@@ -298,8 +298,31 @@ class Workday(_BoardSource):
         if not await ctx.page.locator(A["email"]).count():
             return None  # already signed in on this tenant (persistent profile)
         creating = bool(await ctx.page.locator(A["create"]).count())
+
+        async def settled() -> str:
+            """Wait for Workday to finish the redirect after Create Account / Sign In (it shows a spinner for a
+            while): returns 'verify', 'login' (sign-in form showing again), 'form' (the application steps) or 'spinner'."""
+            for _ in range(20):  # ≤ ~45 s
+                text = await self._page_text(ctx) + " " + " ".join(await self._errors(ctx))
+                if re.search(VERIFY_RE, text, re.I):
+                    return "verify"
+                if await ctx.page.locator(A["email"]).count():
+                    return "login"
+                if await ctx.page.locator(f'{A["file"]}, {A["next"]}, [data-automation-id="formField-"], [data-automation-id^="formField"]').count():
+                    return "form"
+                await ctx.human.pause(1.8, 2.6)
+            return "spinner"
+
         await fill_login(create=creating)
+        outcome = await settled()
         state = account_state(await self._page_text(ctx) + " " + " ".join(await self._errors(ctx)))
+        if outcome == "login" and creating and state != "exists" and not await self._errors(ctx):
+            # Account created, Workday bounced to its sign-in page: sign in with the same password.
+            await fill_login(create=False)
+            outcome = await settled()
+            state = account_state(await self._page_text(ctx) + " " + " ".join(await self._errors(ctx)))
+        if outcome == "verify":
+            state = "verify"
         if state == "exists" and creating:
             link = ctx.page.locator(A["signin_link"])
             if await link.count():
@@ -308,10 +331,12 @@ class Workday(_BoardSource):
                 await click_button(ctx, "sign in")
             await ctx.human.pause(2, 3)
             await fill_login(create=False)
+            await settled()
             state = account_state(await self._page_text(ctx) + " " + " ".join(await self._errors(ctx)))
             if await ctx.page.locator(A["email"]).count() and legacy and legacy != password:
                 # Account predates per-tenant passwords: try the shared .env password, then keep it for this tenant.
                 await fill_login(create=False, pw=legacy)
+                await settled()
                 if not await ctx.page.locator(A["email"]).count():
                     remember_password(self._tenant(ctx), email, legacy)
                 state = account_state(await self._page_text(ctx) + " " + " ".join(await self._errors(ctx)))
@@ -370,7 +395,18 @@ class Workday(_BoardSource):
         answers_log: dict[str, str] = {}
         for page_no in range(MAX_PAGES):
             await guards.check_page(ctx.page)
+            for _ in range(15):  # spinner between steps
+                if await ctx.page.locator(f'{A["file"]}, {A["next"]}, [data-automation-id^="formField"], {A["email"]}').count() \
+                        or await page_has_text(ctx, SUCCESS_RE + "|" + VERIFY_RE, timeout=0.5):
+                    break
+                await ctx.human.pause(1.5, 2.5)
             text = await self._page_text(ctx)
+            if re.search(VERIFY_RE, text, re.I):
+                res = await self._wait_for_you(ctx, r"autofill with resume|my information|upload|save and continue",
+                                               "emailed an account verification to your Gmail", "open that email and verify, then come back to the tab")
+                if not res.submitted:
+                    return res
+                text = await self._page_text(ctx)
             if re.search(SUCCESS_RE, text, re.I):
                 return ApplyResult(True, "confirmation page seen", extra={"answers": answers_log})
             upload = ctx.page.locator(A["file"])
