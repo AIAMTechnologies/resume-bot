@@ -56,6 +56,9 @@ RULES: list[tuple[str, str]] = [
     (r"preferred (first )?name", "contact.preferred_name"),
     (r"^full name$|^name$|^your name", "__full_name"),
     (r"e ?mail", "contact.email"),
+    (r"country (phone|dialing|calling) code|phone (country|dialing) code|country code", "__phone_country"),
+    (r"phone (device )?type|device type", "__phone_type"),
+    (r"\bextension\b|\bext\.?\b", "__blank"),
     (r"phone|mobile", "contact.phone"),
     (r"linkedin", "contact.linkedin"),
     (r"github", "contact.github"),
@@ -125,6 +128,12 @@ def _special(key: str, question: str, job_location: str) -> str:
     us = _answer_as_us(question, job_location)
     if key == "__no_marketing":  # never opt in to marketing
         return "No"
+    if key == "__blank":  # optional detail we never have (phone extension)
+        return ""
+    if key == "__phone_country":  # Workday "Country Phone Code": the option reads "Canada (+1)"
+        return "Canada (+1)"
+    if key == "__phone_type":
+        return "Mobile"
     if key == "__address_line2":  # always optional; leave blank when there's none
         return _a("contact.address_line2")
     if key == "__website":  # no portfolio → GitHub is the next best public site

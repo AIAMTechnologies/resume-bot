@@ -230,3 +230,9 @@ async def test_unclear_work_rights_question_is_asked_not_guessed(monkeypatch):
     g = Field("Do you require sponsorship?", "select", ["Yes, H-1B", "Yes, TN", "Not at this time"], True)
     with pytest.raises(NeedsHuman):
         await Answerer("Security Manager", "Acme", "", "Austin, TX")(g)
+
+
+def test_workday_phone_code_and_extension_rules():
+    assert from_rules(Field("Country Phone Code", "select", ["Canada (+1)", "United States of America (+1)"]), job_location="Toronto, ON") == "Canada (+1)"
+    assert from_rules(Field("Phone Extension", "text"), job_location="Toronto, ON") in ("", None)
+    assert from_rules(Field("Phone Device Type", "select", ["Mobile", "Landline"]), job_location="Toronto, ON") == "Mobile"

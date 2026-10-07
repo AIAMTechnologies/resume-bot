@@ -22,6 +22,7 @@ from ..config import answers, companies, env, settings
 from .ats_boards import HANDOFF_MINUTES, _BoardSource, dismiss_cookies
 from .base import ApplyContext, ApplyResult, JobData, ManualRequired, NeedsInput, PostingClosed, Source, strip_html
 from .forms import click_button, fill_form, page_has_text
+from ..engine.questions import Field, closest_option
 
 UA = {"User-Agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/129.0 Safari/537.36",
       "Accept": "application/json", "Content-Type": "application/json"}
@@ -251,6 +252,71 @@ class Workday(_BoardSource):
             return []
         return [t.strip() for t in texts if t.strip()]
 
+    async def _error_fields(self, ctx: ApplyContext) -> list[str]:
+        """Labels of the form fields Workday flagged after Save and Continue."""
+        try:
+            return await ctx.page.evaluate("""() => [...document.querySelectorAll('[data-automation-id^="formField-"]')]
+                .filter(f => f.querySelector('[data-automation-id="errorMessage"], [aria-invalid="true"]'))
+                .map(f => (f.querySelector('label') || {}).innerText || f.getAttribute('data-automation-id')).map(t => t.replace(/\\*/g,'').trim())""")
+        except Exception:  # noqa: BLE001
+            return []
+
+    async def _fix_widgets(self, ctx: ApplyContext, only_errors: bool) -> list[str]:
+        """Workday's own widgets, which the generic filler can't drive: searchable prompts (type → pick from the list)
+        and listbox buttons (click → pick). Fills empty required ones (or only the flagged ones). Returns labels fixed."""
+        js = """(onlyErrors) => [...document.querySelectorAll('[data-automation-id^="formField-"]')].map((f, i) => {
+            const label = ((f.querySelector('label') || {}).innerText || '').replace(/\\*/g, '').trim();
+            const required = !!f.querySelector('[aria-required="true"], [required]') || /\\*/.test((f.querySelector('label')||{}).innerText||'');
+            const err = !!f.querySelector('[data-automation-id="errorMessage"], [aria-invalid="true"]');
+            const prompt = f.querySelector('input[data-uxi-widget-type="selectinput"], input[placeholder="Search"], [data-automation-id="multiselectInputContainer"] input, input[aria-haspopup]');
+            const listbox = f.querySelector('button[aria-haspopup="listbox"]');
+            const selected = !!f.querySelector('[data-automation-id="selectedItem"], [data-automation-id="selectedItemList"] *');
+            const value = listbox ? (listbox.innerText || '').trim() : (prompt ? prompt.value : '');
+            const empty = !selected && (!value || /^select one$/i.test(value));
+            if (!prompt && !listbox) return null;
+            if (onlyErrors ? !err : !(required && empty)) return null;
+            f.setAttribute('data-rb-widget', String(i));
+            return {i, label, kind: prompt ? 'prompt' : 'listbox'};
+        }).filter(Boolean)"""
+        try:
+            widgets = await ctx.page.evaluate(js, only_errors)
+        except Exception:  # noqa: BLE001
+            return []
+        fixed: list[str] = []
+        for wdg in widgets:
+            box = ctx.page.locator(f'[data-rb-widget="{wdg["i"]}"]').first
+            label = wdg["label"] or "Select"
+            try:
+                if wdg["kind"] == "listbox":
+                    await ctx.human.click(box.locator('button[aria-haspopup="listbox"]').first)
+                else:
+                    inp = box.locator('input').first
+                    await ctx.human.click(inp)
+                    guess = await ctx.answer(Field(label, "select", None, True))
+                    if guess:
+                        await ctx.human.type(inp, guess, typos=False)
+                await ctx.human.pause(1.5, 2.5)
+                opts_loc = ctx.page.locator('[data-automation-id="promptOption"], [data-automation-id="promptLeafNode"], [role="option"]')
+                options = [o.strip() for o in await opts_loc.all_inner_texts() if o.strip()]
+                if not options and wdg["kind"] == "prompt":
+                    await ctx.page.keyboard.press("Enter")  # Workday accepts the typed value when it matches exactly
+                    await ctx.human.pause(1, 2)
+                    fixed.append(label)
+                    continue
+                answer = await ctx.answer(Field(label, "select", options, True))
+                pick = closest_option(answer, options) if answer else None
+                if pick is None and len(options) == 1:
+                    pick = options[0]
+                if pick is None:
+                    await ctx.page.keyboard.press("Escape")
+                    continue
+                await ctx.human.click(opts_loc.filter(has_text=pick).first)
+                await ctx.human.pause(0.8, 1.5)
+                fixed.append(label)
+            except Exception as error:  # noqa: BLE001
+                db.log(f"Workday widget '{label}' not filled: {error}"[:200], level="warning", source=self.name, kind="apply", job_id=ctx.job.id)
+        return fixed
+
     async def _next(self, ctx: ApplyContext) -> bool:
         """Click the step's Save and Continue / Next / Submit button."""
         btn = ctx.page.locator(A["next"])
@@ -418,6 +484,8 @@ class Workday(_BoardSource):
                 answers_log.update(await fill_form(ctx, "main"))
             except NeedsInput:
                 raise
+            for label in await self._fix_widgets(ctx, only_errors=False):
+                answers_log[label] = "(selected from Workday list)"
             is_review = bool(re.search(r"\breview\b", text[:400], re.I)) and await page_has_text(ctx, r"^submit$|submit application", timeout=1)
             if is_review:
                 if ctx.dry_run:
@@ -433,8 +501,18 @@ class Workday(_BoardSource):
                                    extra={"answers": answers_log})
             await ctx.human.pause(2, 4)
             errors = await self._errors(ctx)
-            if errors and await self._page_text(ctx) == text:
-                return ApplyResult(False, "Workday kept us on the page: " + "; ".join(errors[:4]), extra={"answers": answers_log})
+            if errors:
+                # Workday flagged fields: fix its own widgets once, press again; still flagged → ask Ammar, don't loop.
+                fixed = await self._fix_widgets(ctx, only_errors=True)
+                for label in fixed:
+                    answers_log[label] = "(selected from Workday list)"
+                if fixed:
+                    await self._next(ctx)
+                    await ctx.human.pause(2, 4)
+                    errors = await self._errors(ctx)
+                if errors:
+                    flagged = await self._error_fields(ctx) or [e[:80] for e in errors[:4]]
+                    raise NeedsInput([(f"{ctx.job.company} Workday form — {lbl}", "", []) for lbl in flagged])
             if is_review and await self._confirmed(ctx, SUCCESS_RE, timeout=25):
                 app_id = application_id(await self._page_text(ctx))
                 return ApplyResult(True, "confirmation page seen" + (f" (application {app_id})" if app_id else ""),
