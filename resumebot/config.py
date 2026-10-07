@@ -96,6 +96,7 @@ class Targets(BaseModel):
     # matching entry replaces min_salary for that posting.
     salary_floors: list[dict] = Field(default_factory=list)
     exclude_companies: list[str] = Field(default_factory=list)
+    exclude_description_patterns: list[str] = Field(default_factory=list)  # regexes; a match in the posting text skips it
     min_salary_cad: int | None = None   # legacy name
     min_salary: int | None = None       # skip jobs whose posted pay range tops out below this
 
@@ -106,6 +107,7 @@ class Matching(BaseModel):
     # Higher bar for roles that can only be done in the United States (where the work-authorization answer is
     # usually a knockout). None = same bar as everything else.
     us_only_auto_apply_score: int | None = None
+    outreach_score: int | None = None  # remote US-only roles at/above this become outreach cards instead of applications
     max_job_age_days: int = 21
     # Many companies cap or frown on repeat applications (Cohere: 5 per 90 days).
     max_apps_per_company_90d: int = 2

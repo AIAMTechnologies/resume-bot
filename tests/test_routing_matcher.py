@@ -197,3 +197,23 @@ def test_automation_track_skips_the_level_rule_and_uses_its_own_pay_floor(monkey
     job = lambda title: Job(source="x", external_id="1", company="c", title=title, url="u", location="Austin, TX")  # noqa: E731
     assert matcher.salary_floor(job("Controls Engineer")) == 120000
     assert matcher.salary_floor(job("Security Operations Manager")) == 150000
+
+
+def test_remote_us_only_roles_are_outreach_candidates_and_clearance_roles_are_skipped(monkeypatch):
+    from types import SimpleNamespace
+    from resumebot.engine import matcher
+    from resumebot.models import Job
+    base = matcher.settings()
+    tgt = base.targets.model_copy(update={"exclude_description_patterns": ["security clearance", "US citizenship"]})
+    mt = base.matching.model_copy(update={"outreach_score": 75})
+    monkeypatch.setattr(matcher, "settings", lambda: SimpleNamespace(targets=tgt, matching=mt))
+    remote_us = Job(source="greenhouse", external_id="x:1", company="Acme", title="Security Manager",
+                    url="u", location="Remote - US", remote=True, description="Lead the SOC.")
+    assert matcher.outreach_candidate(remote_us, "remote restricted to US")
+    toronto = Job(source="greenhouse", external_id="x:2", company="Acme", title="Security Manager",
+                  url="u", location="Toronto, ON", description="Lead the SOC.")
+    assert not matcher.outreach_candidate(toronto)
+    cleared = Job(source="greenhouse", external_id="x:3", company="Acme", title="Security Manager",
+                  url="u", location="Toronto, ON", description="Must hold an active security clearance.")
+    ok, why = matcher.prefilter(cleared)
+    assert not ok and "requires" in why

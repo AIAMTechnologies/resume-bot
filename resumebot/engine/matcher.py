@@ -103,6 +103,16 @@ def us_only(job: Job) -> bool:
     return is_us_location(location) and not is_canada_location(location)
 
 
+def outreach_candidate(job: Job, why: str = "") -> bool:
+    """A remote role limited to US residents: not applied to (the work-authorization question knocks it out), but
+    worth an outreach note offering to work from Canada when it scores high (matching.outreach_score)."""
+    if not getattr(settings().matching, "outreach_score", None):
+        return False
+    text = f"{job.location} {job.title}"
+    remote = bool(job.remote or REMOTE_RE.search(text))
+    return remote and us_only(job) and (not why or why.startswith(("remote restricted", "location", "remote")))
+
+
 def auto_apply_bar(job: Job) -> int:
     cfg = settings().matching
     return cfg.us_only_auto_apply_score if cfg.us_only_auto_apply_score and us_only(job) else cfg.auto_apply_score
@@ -147,6 +157,9 @@ def prefilter(job: Job) -> tuple[bool, str]:
         return False, "excluded company"
     if not level_ok(job.title):
         return False, f"not the level you want ({' / '.join(t.require_title_keywords)})"
+    for pattern in getattr(t, "exclude_description_patterns", []) or []:
+        if re.search(pattern, job.description or "", re.I):
+            return False, f"posting requires '{re.sub(r'[\\\\()?|]', '', pattern)[:40]}'"
     if job.posted_at and job.posted_at < utcnow() - timedelta(days=settings().matching.max_job_age_days):
         return False, "too old"
     if not title_ok(job.title, target_titles(), t.title_keywords):

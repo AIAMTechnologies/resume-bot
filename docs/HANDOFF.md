@@ -140,6 +140,16 @@ PLCs, SCADA, Industrial Automation, Controls Engineering, Cloud-Connected PLCs, 
   "must be authorized without sponsorship — do you meet this?" stays "No". The US-only auto-apply bar stays 75.
 - HMB COO and Dispatch Manager profile items are hidden (Ammar: "no noise"), so they are off every resume.
 
+## Targeting since 2026-10-07 (Ammar's spec, replaces the US track)
+1. **Canada** roles (on-site, hybrid, remote) at any employer. 2. **Remote open to Canada** (US/Canada, North America,
+anywhere). 3. **Remote US-only → outreach only**: never cold-applied; at score ≥ `matching.outreach_score` (75) the job
+becomes a manual card with a note offering to work from Canada (contractor via his corporation or employer of record);
+apply only if they say yes. US on-site/hybrid roles, and postings requiring US citizenship / a security clearance
+(`targets.exclude_description_patterns`), are skipped. Pay floor CAD 130k for manager titles. Automation/controls
+track and `us_only_auto_apply_score` retired. **CISSP is earned** (Ammar, 2026-10-07 00:05) — keep it that way.
+**Tailoring is back to profile-facts-only** (`verify_claims: true`): reword/reorder/promote freely in the posting's
+terms, never add what the profile lacks — gaps become questions to Ammar (gap loop, see below).
+
 ## Workday (2026-10-06, phase 1 = discovery)
 Ammar's pick for "a lever that moves outcomes": the $130k+ Canadian manager roles live on Workday (banks, insurers,
 pensions, Big 4), not on Greenhouse/Lever. `sources/workday.py` now discovers through Workday's public JSON API

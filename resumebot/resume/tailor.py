@@ -409,12 +409,20 @@ clichés, one concrete proof point from the profile, ends with a light ask. Fact
 profile only."""
 
 
-async def outreach_note(job: Job) -> str:
+OUTREACH_CANADA_SYSTEM = """Write a LinkedIn message (max 600 characters) from a Canada-based candidate to the hiring
+manager or recruiter for a REMOTE role that is posted for US residents only. Purpose: the candidate is a strong fit
+and offers to work from Canada — as an independent contractor through his own Canadian corporation, or as an
+employee through an employer-of-record — on US hours. One concrete proof point from the profile, no flattery, no
+clichés, a direct question at the end asking whether either arrangement could work. Facts from the profile only."""
+
+
+async def outreach_note(job: Job, angle: str = "") -> str:
     from ..llm import get_llm
+    system, limit = (OUTREACH_CANADA_SYSTEM, 650) if angle == "canada_contractor" else (OUTREACH_SYSTEM, 300)
     note = (await get_llm().complete(
         f"ROLE: {job.title} at {job.company}\n{job.description[:3000]}\n\nWrite only the note.",
-        system=OUTREACH_SYSTEM, max_tokens=300, context=master.prompt_context())).strip()
-    return note[:300]
+        system=system, max_tokens=400, context=master.prompt_context())).strip()
+    return note[:limit]
 
 
 COVER_SYSTEM = """Write concise, specific cover letters (180-250 words). Only use facts from the

@@ -104,7 +104,8 @@ async def screen_job(job: Job, progress: str = "") -> str:
     from . import runtime
     cfg = settings().matching
     ok, why = matcher.prefilter(job)
-    if not ok:
+    outreach = (not ok) and matcher.outreach_candidate(job, why)  # remote US-only: score it for an outreach card
+    if not ok and not outreach:
         job.status, job.status_reason = JobStatus.SKIPPED, why
         db.save(job)
         return job.status
@@ -124,6 +125,26 @@ async def screen_job(job: Job, progress: str = "") -> str:
         db.log(f"Scoring failed for #{job.id}: {e}", level="error", kind="score", job_id=job.id)
         return "error"
     bar = matcher.auto_apply_bar(job)
+    if outreach:
+        if job.match_score >= (cfg.outreach_score or 75):
+            job.status, job.status_reason = JobStatus.MANUAL, f"outreach only: remote, US residents only (score {job.match_score})"
+            job.updated_at = utcnow()
+            db.save(job)
+            try:
+                from ..resume import tailor as tailoring
+                note = await tailoring.outreach_note(job, angle="canada_contractor")
+            except Exception:  # noqa: BLE001
+                note = ""
+            await review.manual_review(job, "OUTREACH ONLY — remote role limited to US residents. Don't apply: send the note "
+                                            "offering to work from Canada (contractor via your corporation, or their employer of "
+                                            "record); apply only if they say yes.", "", "", note)
+        else:
+            job.status, job.status_reason = JobStatus.SKIPPED, f"remote US-only, score {job.match_score} (outreach needs {cfg.outreach_score})"
+            job.updated_at = utcnow()
+            db.save(job)
+        db.log(f"Scored {job.match_score}: {job.title} @ {job.company} → {job.status} (US-only remote)",
+               source=job.source, kind="score", job_id=job.id)
+        return job.status
     if job.match_score >= bar:
         job.status, job.status_reason = JobStatus.QUEUED, f"score {job.match_score}"
     elif job.match_score >= cfg.review_score:
