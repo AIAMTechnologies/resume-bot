@@ -105,6 +105,49 @@ CLOSED_RE = r"no longer accepting applications|this job is no longer available|j
 MAX_PAGES = 9
 
 
+KEYCHAIN_SERVICE = "resumebot-workday-{tenant}"
+
+
+def _security(*args: str) -> tuple[int, str]:
+    import subprocess
+    try:
+        r = subprocess.run(["/usr/bin/security", *args], capture_output=True, text=True, timeout=15)
+        return r.returncode, r.stdout.strip()
+    except Exception:  # noqa: BLE001 — no keychain (Linux, sandbox): caller falls back to .env
+        return 1, ""
+
+
+def tenant_password(tenant: str, email: str) -> str:
+    """One strong password per Workday tenant, kept in the login keychain; .env WORKDAY_PASSWORD is the fallback
+    (and the legacy password for accounts created before per-tenant passwords existed)."""
+    import secrets as _secrets
+    import string
+    service = KEYCHAIN_SERVICE.format(tenant=tenant)
+    code, pw = _security("find-generic-password", "-a", email, "-s", service, "-w")
+    if code == 0 and pw:
+        return pw
+    alphabet = string.ascii_letters + string.digits
+    pw = "".join(_secrets.choice(alphabet) for _ in range(16)) + "!" + _secrets.choice(string.ascii_uppercase) + _secrets.choice(string.digits) + "a"
+    code, _ = _security("add-generic-password", "-a", email, "-s", service, "-w", pw, "-U",
+                        "-l", f"Resume Bot — Workday ({tenant})")
+    if code == 0:
+        return pw
+    return env().workday_password or pw
+
+
+def remember_password(tenant: str, email: str, pw: str) -> None:
+    _security("add-generic-password", "-a", email, "-s", KEYCHAIN_SERVICE.format(tenant=tenant), "-w", pw, "-U",
+              "-l", f"Resume Bot — Workday ({tenant})")
+
+
+APP_ID_RE = re.compile(r"(?:application|confirmation|reference)\s*(?:id|number|#|no\.?)\s*[:#]?\s*([A-Z0-9][A-Z0-9-]{4,})", re.I)
+
+
+def application_id(text: str) -> str:
+    m = APP_ID_RE.search(text or "")
+    return m.group(1) if m else ""
+
+
 def account_state(text: str) -> str:
     """Classify the page after the account step: 'exists' (sign in instead), 'verify' (email check for you), 'ok'."""
     low = (text or "").lower()
@@ -187,9 +230,13 @@ class Workday(_BoardSource):
 
     # ---------------- applying ----------------
 
-    def _credentials(self) -> tuple[str, str]:
+    def _tenant(self, ctx: ApplyContext) -> str:
+        m = re.search(r"https?://([a-z0-9-]+)\.wd\d+\.myworkdayjobs\.com", (ctx.job.apply_url or ctx.job.url or ""), re.I)
+        return m.group(1).lower() if m else (ctx.job.external_id.split(":")[0] if ":" in (ctx.job.external_id or "") else "workday")
+
+    def _credentials(self, ctx: ApplyContext) -> tuple[str, str]:
         email = (answers().get("contact", {}) or {}).get("email", "")
-        return email, env().workday_password
+        return email, tenant_password(self._tenant(ctx), email)
 
     async def _page_text(self, ctx: ApplyContext) -> str:
         try:
@@ -215,11 +262,14 @@ class Workday(_BoardSource):
 
     async def _account(self, ctx: ApplyContext) -> ApplyResult | None:
         """Create the candidate-home account on this tenant, or sign in if it exists. Email verification is yours."""
-        email, password = self._credentials()
+        email, password = self._credentials(ctx)
         if not email or not password:
-            raise ManualRequired("set WORKDAY_PASSWORD in .env (and contact.email in answers.yaml) for Workday applications")
+            raise ManualRequired("set contact.email in answers.yaml (and WORKDAY_PASSWORD in .env as fallback) for Workday applications")
+        legacy = env().workday_password
 
-        async def fill_login(create: bool) -> None:
+        async def fill_login(create: bool, pw: str = "") -> None:
+            nonlocal password
+            password = pw or password
             await ctx.human.type(ctx.page.locator(A["email"]).first, email, typos=False)
             await ctx.human.type(ctx.page.locator(A["password"]).first, password, typos=False)
             if create:
@@ -251,6 +301,12 @@ class Workday(_BoardSource):
             await ctx.human.pause(2, 3)
             await fill_login(create=False)
             state = account_state(await self._page_text(ctx) + " " + " ".join(await self._errors(ctx)))
+            if await ctx.page.locator(A["email"]).count() and legacy and legacy != password:
+                # Account predates per-tenant passwords: try the shared .env password, then keep it for this tenant.
+                await fill_login(create=False, pw=legacy)
+                if not await ctx.page.locator(A["email"]).count():
+                    remember_password(self._tenant(ctx), email, legacy)
+                state = account_state(await self._page_text(ctx) + " " + " ".join(await self._errors(ctx)))
         if state == "verify":
             # The tenant emailed a verification link/code to your Gmail. You click/type it; the bot waits.
             res = await self._wait_for_you(ctx, r"autofill with resume|my information|upload", "emailed an account verification to your Gmail",
@@ -261,6 +317,30 @@ class Workday(_BoardSource):
             errors = await self._errors(ctx)
             return ApplyResult(False, "Workday account step failed: " + ("; ".join(errors[:3]) if errors else "still on the sign-in page"))
         return None
+
+    async def _wait_for_you(self, ctx: ApplyContext, success: str, what: str, todo: str) -> ApplyResult:
+        res = await super()._wait_for_you(ctx, success, what, todo)
+        key = "workday_handoff_timeouts"
+        if res.submitted:
+            db.kv_set(key, 0)
+            return res
+        n = int(db.kv_get(key, 0) or 0) + 1
+        db.kv_set(key, n)
+        if n >= 2:
+            from ..engine.pacing import Gate
+            from ..notify import telegram
+            Gate.set_paused(self.name, True, "two Workday hand-offs timed out in a row")
+            db.kv_set(key, 0)
+            db.log("Workday paused: two hand-offs timed out in a row — resume it when you're at the Mac",
+                   level="warning", source=self.name, kind="control")
+            await telegram.send("⏸ <b>Workday paused</b> — two hand-offs timed out in a row. Send “resume workday” when you're at the Mac.")
+        return res
+
+    def _guessed(self, ctx: ApplyContext) -> list[tuple[str, str, list[str]]]:
+        """Answers the AI guessed (not from your profile, config or memory) — these never go out on Workday unasked."""
+        log = getattr(ctx.answer, "log", {}) or {}
+        return [(q, (v or {}).get("answer", ""), []) for q, v in log.items()
+                if str((v or {}).get("origin", "")).startswith("llm") and (v or {}).get("answer")]
 
     async def apply(self, ctx: ApplyContext) -> ApplyResult:
         job = ctx.job
@@ -294,6 +374,10 @@ class Workday(_BoardSource):
             if is_review:
                 if ctx.dry_run:
                     return ApplyResult(False, "dry run: reached the Review step, not submitted", extra={"answers": answers_log})
+                guessed = self._guessed(ctx)
+                if guessed:
+                    # Ammar's rule for Workday: nothing filled from an assumption is submitted; ask him first.
+                    raise NeedsInput(guessed)
                 await ctx.human.pause(3, 6)
             if not await self._next(ctx):
                 break
@@ -302,7 +386,9 @@ class Workday(_BoardSource):
             if errors and await self._page_text(ctx) == text:
                 return ApplyResult(False, "Workday kept us on the page: " + "; ".join(errors[:4]), extra={"answers": answers_log})
             if is_review and await self._confirmed(ctx, SUCCESS_RE, timeout=25):
-                return ApplyResult(True, "confirmation page seen", extra={"answers": answers_log})
+                app_id = application_id(await self._page_text(ctx))
+                return ApplyResult(True, "confirmation page seen" + (f" (application {app_id})" if app_id else ""),
+                                   extra={"answers": answers_log, "application_id": app_id})
             if is_review:
                 try:
                     await guards.check_page(ctx.page)

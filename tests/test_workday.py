@@ -40,3 +40,14 @@ def test_external_sites_stay_manual_and_workday_has_an_applier():
     import inspect
     assert "ManualRequired" in inspect.getsource(workday.External.apply)
     assert "autofill with resume" in inspect.getsource(workday.Workday.apply)
+
+
+def test_application_id_is_parsed_from_confirmation_text():
+    assert workday.application_id("Congratulations! Your application has been submitted. Application ID: R-2026-00812 ...") == "R-2026-00812"
+    assert workday.application_id("Thank you for applying.") == ""
+
+
+def test_tenant_password_falls_back_to_env_without_a_keychain(monkeypatch):
+    monkeypatch.setattr(workday, "_security", lambda *a: (1, ""))
+    monkeypatch.setattr(workday, "env", lambda: type("E", (), {"workday_password": "Shared!Pw1a"})())
+    assert workday.tenant_password("td", "me@example.com") == "Shared!Pw1a"
