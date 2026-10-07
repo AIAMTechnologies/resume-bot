@@ -140,6 +140,10 @@ PLCs, SCADA, Industrial Automation, Controls Engineering, Cloud-Connected PLCs, 
   "must be authorized without sponsorship — do you meet this?" stays "No". The US-only auto-apply bar stays 75.
 - HMB COO and Dispatch Manager profile items are hidden (Ammar: "no noise"), so they are off every resume.
 
+**Resume facts:** `docs/RESUME_SOURCE.md` (Ammar's source document, 2026-10-07: corrections such as
+"CGI" = Convenience Group Inc., the metrics bank, five positioning tracks, cover-letter structure). The master
+profile was updated from it; [Verify] items stay off resumes.
+
 ## Targeting since 2026-10-07 (Ammar's spec, replaces the US track)
 1. **Canada** roles (on-site, hybrid, remote) at any employer. 2. **Remote open to Canada** (US/Canada, North America,
 anywhere). 3. **Remote US-only → outreach only**: never cold-applied; at score ≥ `matching.outreach_score` (75) the job
