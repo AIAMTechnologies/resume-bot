@@ -287,6 +287,14 @@ class Workday(_BoardSource):
                 await click_button(ctx, "create account" if create else "sign in")
             await ctx.human.pause(3, 5)
 
+        try:  # Workday is a single-page app: the account form appears a few seconds after the click
+            await ctx.page.wait_for_selector(f'{A["email"]}, {A["file"]}, [data-automation-id="progressBar"]', timeout=20_000)
+        except Exception:  # noqa: BLE001
+            pass
+        for _ in range(5):  # progress bar renders before the form fields
+            if await ctx.page.locator(A["email"]).count():
+                break
+            await ctx.human.pause(1.5, 2.5)
         if not await ctx.page.locator(A["email"]).count():
             return None  # already signed in on this tenant (persistent profile)
         creating = bool(await ctx.page.locator(A["create"]).count())
@@ -349,7 +357,11 @@ class Workday(_BoardSource):
             raise PostingClosed(ctx.page.url)
         # Step 0: how to apply → upload the tailored resume so Workday pre-fills experience.
         if not await click_button(ctx, "autofill with resume"):
-            await click_button(ctx, "apply manually")
+            link = ctx.page.locator('a[href*="autofillWithResume"], [data-automation-id="autofillWithResume"]')
+            if await link.count():
+                await ctx.human.click(link.first)
+            elif not await click_button(ctx, "apply manually"):
+                return ApplyResult(False, "no Autofill/Apply Manually option on the apply page")
         await ctx.human.pause(2.5, 4.5)
         await dismiss_cookies(ctx)
         early = await self._account(ctx)
@@ -380,7 +392,9 @@ class Workday(_BoardSource):
                     raise NeedsInput(guessed)
                 await ctx.human.pause(3, 6)
             if not await self._next(ctx):
-                break
+                heading = re.sub(r"\s+", " ", text[:120]).strip()
+                return ApplyResult(False, f"stopped at step {page_no + 1}: no Save and Continue / Next button on “{heading[:80]}” ({ctx.page.url[-60:]})",
+                                   extra={"answers": answers_log})
             await ctx.human.pause(2, 4)
             errors = await self._errors(ctx)
             if errors and await self._page_text(ctx) == text:

@@ -204,3 +204,11 @@ unknown state" and the screenshot shows the Security code boxes.
 - 2026-10-06 evening: US sponsorship answer → No (TN letter), floor → $130k, Workday discovery phase 1 live on 42
   Canadian sites (see HANDOFF "Workday"). Oct 6 daytime had 0 submissions: supply, not a fault — the boards gave
   nothing Canada-eligible above 60 and US roles under 75 went to review.
+- 2026-10-06 night: Workday applier switched on (`mode: auto`). First live run (TD) stopped on the Create Account page:
+  the account form renders a few seconds after "Autofill with Resume" and the bot checked too early → fixed with an
+  explicit wait. Finding Workday sites: `https://{tenant}.{host}.myworkdayjobs.com/robots.txt` lists every public
+  site as `Allow: /{site}/` (found by the research agent); a wrong site answers 404, an unknown tenant 422, roots 406.
+  24 more sites added (RBC = rbc.wd3/RBCGLOBAL1, Fidelity Canada, Canadian Tire, HOOPP, OTPP, PSP, AIMCo, BCI, BDC,
+  FCC, Beneva, Foresters, BlackBerry, CAE, TC Energy, Colliers, EllisDon, Finastra, Canada Goose, RBI, Ontario Health,
+  OSFI, TELUS Health, …). Not on Workday: Scotiabank, Rogers, TELUS, Deloitte, EY (SuccessFactors), KPMG (iCIMS),
+  National Bank (Avature), Bell/Air Canada/OpenText (Phenom).
