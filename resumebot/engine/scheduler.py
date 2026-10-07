@@ -19,7 +19,7 @@ BROWSER_SOURCES = {"linkedin", "indeed"}
 PORTAL_LANES = 3
 # Greenhouse asks for an emailed human-check code on every application; the bot hands each one to you
 # (ats_boards HANDOFF_MINUTES), so it runs parallel lanes like the other portals.
-SINGLE_LANE_SOURCES: set[str] = set()
+SINGLE_LANE_SOURCES: set[str] = {"workday"}  # one candidate-home sign-in at a time
 
 
 async def _guard(name: str, coro_fn, interval: float):

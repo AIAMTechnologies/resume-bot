@@ -400,7 +400,9 @@ async def _apply_job(job: Job, dry_run: bool = False, draft_version: str | None 
         db.log(f"Tailoring failed: {e}", level="error", source=job.source, kind="tailor", job_id=job.id)
         return None
 
-    workday_manual = job.source == "workday" and getattr(settings().pacing.sources.get("workday"), "mode", "manual") == "manual"
+    # Workday: "assist" = the bot prepares the card and you submit (needs its apply lane, like LinkedIn);
+    # "auto" = the Workday applier runs. "manual" has no lane at all, so queued jobs would never be prepared.
+    workday_manual = job.source == "workday" and getattr(settings().pacing.sources.get("workday"), "mode", "assist") != "auto"
     if job.source in ASSIST_SOURCES or job.source == "external" or workday_manual:
         # Prepared for you, submitted by you — no browser, no LinkedIn session involved.
         if dry_run:
