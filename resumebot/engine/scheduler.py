@@ -127,6 +127,11 @@ async def daily_summary_loop():
         from . import stats
         now = local_now()
         key = f"summary_sent_{now.date()}"
+        gap_key = f"gap_digest_sent_{now.date()}"
+        if now.hour >= 9 and not db.kv_get(gap_key):
+            from . import gaps
+            await gaps.send_digest()
+            db.kv_set(gap_key, True)
         if now.hour >= 20 and not db.kv_get(key):
             s = stats.overview()
             await telegram.send(f"📊 <b>Daily summary</b>\nApplied today: {s['today']} · week: {s['week']} · "

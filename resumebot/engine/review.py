@@ -111,11 +111,15 @@ def resolve(item_id: int, action: str, answer: str = "") -> str:
             if not value:
                 return "No answer given."
             item.status, item.answer = "answered", value
-            remember(item.question, value)
+            if (item.context or "").startswith("profile-gap:"):
+                from . import gaps
+                msg = gaps.record_answer(item, value)
+            else:
+                remember(item.question, value)
+                if job:
+                    _requeue_if_ready(s, job)
+                msg = f"Saved answer for “{item.question[:60]}”"
             s.add(item)
-            if job:
-                _requeue_if_ready(s, job)
-            msg = f"Saved answer for “{item.question[:60]}”"
         elif action == "done" and job:
             item.status = "done"
             job.status, job.status_reason = JobStatus.APPLIED, "applied manually"

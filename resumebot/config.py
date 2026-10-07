@@ -125,6 +125,11 @@ class ATS(BaseModel):
     # Off since 2026-10-05 at Ammar's request: the resume is written to each posting's must-haves; employers,
     # titles, dates, degrees and certifications are still anchored to the master records.
     verify_claims: bool = False
+    # Gap loop (engine/gaps.py): target score, how long to hold a draft for Ammar's answers, and the ceiling below
+    # which a role is flagged as a weaker fit instead of padded.
+    target_score: int = 90
+    hold_hours: int = 48
+    min_potential_score: int = 80
 
 
 class Human(BaseModel):

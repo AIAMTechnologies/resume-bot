@@ -150,6 +150,16 @@ track and `us_only_auto_apply_score` retired. **CISSP is earned** (Ammar, 2026-1
 **Tailoring is back to profile-facts-only** (`verify_claims: true`): reword/reorder/promote freely in the posting's
 terms, never add what the profile lacks — gaps become questions to Ammar (gap loop, see below).
 
+## Gap loop (2026-10-07, `engine/gaps.py`)
+After tailoring, missing ATS keywords that the profile can't support become **profile questions** (ReviewItem kind
+question, context `profile-gap:<term>`), created silently and announced in ONE Telegram digest a day at 9 am (top 15 by
+how many queued postings need each). Answer on Telegram with `answer <id> yes, one line on where/when` or `answer <id>
+no` (or on the Review page). Yes → the term + one-liner land in the profile item "Confirmed experience (gap
+questions)"; No → never asked again (kv `profile_gap_no`). **Hold and submit:** a draft under `ats.target_score` (90)
+that could reach it with every Yes is held up to `ats.hold_hours` (48) — `next_job` skips held jobs (kv `hold:<id>`)
+until the questions are answered or the hold expires, then it applies at the best truthful score. A draft that can't
+reach `ats.min_potential_score` (80) even then goes to review as a weaker fit.
+
 ## Workday (2026-10-06, phase 1 = discovery)
 Ammar's pick for "a lever that moves outcomes": the $130k+ Canadian manager roles live on Workday (banks, insurers,
 pensions, Big 4), not on Greenhouse/Lever. `sources/workday.py` now discovers through Workday's public JSON API

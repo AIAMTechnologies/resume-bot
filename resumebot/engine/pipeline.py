@@ -244,7 +244,10 @@ def next_job(source_name: str) -> Job | None:
     with db.session() as s:
         candidates = list(s.exec(select(Job).where(Job.source == source_name, Job.status == JobStatus.QUEUED)
                                  .order_by(Job.match_score.desc(), Job.discovered_at).limit(25)))
+    from . import gaps
     for job in candidates:
+        if gaps.is_held(job):
+            continue  # waiting for Ammar's gap answers (engine/gaps.py)
         # Last check before submitting: jobs queued under older rules must still pass today's filters.
         ok, why = matcher.location_ok(job)
         if ok:
@@ -420,6 +423,12 @@ async def _apply_job(job: Job, dry_run: bool = False, draft_version: str | None 
         db.save(job)
         db.log(f"Tailoring failed: {e}", level="error", source=job.source, kind="tailor", job_id=job.id)
         return None
+
+    if not dry_run and draft_version is None:
+        from . import gaps
+        verdict = await gaps.consider(job, tr)
+        if verdict != "ok":
+            return None
 
     # Workday: "assist" = the bot prepares the card and you submit (needs its apply lane, like LinkedIn);
     # "auto" = the Workday applier runs. "manual" has no lane at all, so queued jobs would never be prepared.
