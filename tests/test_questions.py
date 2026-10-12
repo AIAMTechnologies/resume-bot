@@ -262,3 +262,9 @@ def test_workday_signature_date_and_applicant_name():
     from datetime import date
     assert from_rules(Field("Today's Date", "text", None, True), job_location="Toronto, ON") == date.today().strftime("%m/%d/%Y")
     assert from_rules(Field("Employee Name", "text", None, True), job_location="Toronto, ON")  # the configured full name
+
+
+def test_availability_grid_answers():
+    assert from_rules(Field("Full-Time: Temporary", "radio", ["Yes", "No"], True), job_location="Toronto, ON") == "Yes"
+    assert from_rules(Field("Full-Time: Permanent", "radio", ["Yes", "No"], True), job_location="Toronto, ON") == "Yes"
+    assert from_rules(Field("Part-Time: Permanent", "radio", ["Yes", "No"], True), job_location="Toronto, ON") == "No"
