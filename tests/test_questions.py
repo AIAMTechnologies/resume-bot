@@ -243,3 +243,10 @@ async def test_phone_extension_stays_blank_even_when_required():
     ans = Answerer("Security Manager", "TD", "desc", "Toronto, ON", source="workday")
     assert await ans(Field("Phone Extension", "text", None, True)) == ""
     assert ans.log["Phone Extension"]["origin"] == "left blank (rule)"
+
+
+async def test_workday_phone_is_national_digits():
+    from resumebot.engine.questions import Answerer
+    ans = Answerer("Security Manager", "TD", "desc", "Toronto, ON", source="workday")
+    v = await ans(Field("Phone Number", "text", None, True))
+    assert v.isdigit() and len(v) == 10

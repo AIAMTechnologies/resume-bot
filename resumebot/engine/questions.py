@@ -554,6 +554,10 @@ class Answerer:
                 return ""
             raise NeedsHuman(f.label, "", f.options)  # a fact about you: never guessed
         val = from_rules(f, self.location)
+        if val and self.source == "workday" and re.search(r"\bphone\b", f.label, re.I) \
+                and not re.search(r"code|extension|type|device", f.label, re.I):
+            digits = re.sub(r"\D", "", val)
+            val = digits[-10:] if len(digits) >= 10 else val  # Workday keeps the country code in its own field
         if val:
             self.log[f.label] = {"answer": val, "origin": "config"}
             return val
