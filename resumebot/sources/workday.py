@@ -96,7 +96,7 @@ A = {
     "create": '[data-automation-id="createAccountSubmitButton"]', "signin_link": '[data-automation-id="signInLink"]',
     "signin": '[data-automation-id="signInSubmitButton"]', "next": '[data-automation-id="bottom-navigation-next-button"]',
     "back": '[data-automation-id="bottom-navigation-back-button"]', "file": 'input[data-automation-id="file-upload-input-ref"]',
-    "error": '[data-automation-id="errorMessage"], [data-automation-id="inputAlert"], [role="alert"]', "progress": '[data-automation-id="progressBar"]',
+    "error": '[data-automation-id="errorMessage"], [data-automation-id="inputAlert"]', "progress": '[data-automation-id="progressBar"]',
 }
 SUCCESS_RE = (r"congratulations|application (has been|was) (successfully )?submitted|successfully submitted|"
               r"thank you for (applying|your application|submitting)|you.ve applied|application submitted")
@@ -271,8 +271,7 @@ class Workday(_BoardSource):
             texts = await ctx.page.locator(A["error"]).all_inner_texts()
         except Exception:  # noqa: BLE001
             texts = []
-        # [role=alert] also announces good news ("…successfully uploaded"); only real errors count.
-        found = [t.strip() for t in texts if t.strip() and not re.search(r"success|uploaded|saved|complete", t, re.I)]
+        found = [t.strip() for t in texts if t.strip()]
         text = await self._page_text(ctx)
         if re.search(r"\bErrors? Found\b", text, re.I):
             found += [m.strip() for m in re.findall(r"^\s*(?:\d+\.\s*)?Error\s*[-:–]\s*(.+)$", text, re.M | re.I)]
@@ -470,8 +469,11 @@ class Workday(_BoardSource):
                 return loc.nth(i)
         return loc.first if n else None
 
-    def _trace(self, ctx: ApplyContext, msg: str) -> None:
-        db.log(f"[wd] {msg}"[:300], source=self.name, kind="apply", job_id=ctx.job.id)
+    def _trace(self, ctx: ApplyContext, msg: str, always: bool = False) -> None:
+        """Form-state trace: on by default only for stops; set WORKDAY_TRACE=1 in the environment for every step."""
+        import os
+        if always or os.environ.get("WORKDAY_TRACE"):
+            db.log(f"[wd] {msg}"[:300], source=self.name, kind="apply", job_id=ctx.job.id)
 
     async def _form_state(self, ctx: ApplyContext) -> str:
         """label → current value for every form field on the page (prompt pills, inputs, radios)."""
@@ -638,6 +640,32 @@ class Workday(_BoardSource):
         return [(q, (v or {}).get("answer", ""), []) for q, v in log.items()
                 if str((v or {}).get("origin", "")).startswith("llm") and (v or {}).get("answer")]
 
+    async def _fill_page(self, ctx: ApplyContext, answers_log: dict[str, str]) -> None:
+        """Fill one Workday step: generic fields, then Workday's own widgets, then the phone (national digits)."""
+        await self._reserve_widgets(ctx)
+        answers_log.update(await fill_form(ctx, "main"))
+        self._trace(ctx, "after fill_form: " + await self._form_state(ctx))
+        widgets_done = await self._fix_widgets(ctx, only_errors=False)
+        for label in widgets_done:
+            answers_log[label] = "(selected from Workday list)"
+        if widgets_done:
+            # A prompt selection re-renders the form and can clear radios/text filled before it.
+            await self._reserve_widgets(ctx)
+            answers_log.update(await fill_form(ctx, "main"))
+            self._trace(ctx, f"after widgets {widgets_done}: " + await self._form_state(ctx))
+        # Only the real phone input: id^="phoneNumber" also matches the country-code search box and the extension.
+        phone = await self._visible(ctx.page.locator('input[name="phoneNumber"], input[data-automation-id="phone-number"]'))
+        if phone is not None:
+            raw = re.sub(r"\D", "", (answers().get("contact", {}) or {}).get("phone", ""))
+            national = raw[-10:] if len(raw) >= 10 else raw
+            before = (await phone.input_value() or "").strip()
+            if national and before != national:
+                await phone.scroll_into_view_if_needed()
+                await phone.fill(national)  # Playwright's fill: focuses via the DOM, unaffected by the sticky footer
+                await phone.press("Tab")
+                await ctx.human.pause(0.5, 1)
+                answers_log["Phone Number"] = national
+
     async def apply(self, ctx: ApplyContext) -> ApplyResult:
         job = ctx.job
         await self._open_and_read(ctx, job.apply_url or job.url.rstrip("/") + "/apply")
@@ -685,37 +713,10 @@ class Workday(_BoardSource):
                 await ctx.human.upload(upload.first, str(ctx.materials.resume_pdf))
                 answers_log["Resume"] = ctx.materials.resume_pdf.name
                 await ctx.human.pause(4, 7)  # parsing
-            await self._reserve_widgets(ctx)
-            try:
-                answers_log.update(await fill_form(ctx, "main"))
-            except NeedsInput:
-                raise
-            self._trace(ctx, "after fill_form: " + await self._form_state(ctx))
-            widgets_done = await self._fix_widgets(ctx, only_errors=False)
-            for label in widgets_done:
-                answers_log[label] = "(selected from Workday list)"
-            if widgets_done:
-                self._trace(ctx, f"widgets {widgets_done}: " + await self._form_state(ctx))
-                await self._reserve_widgets(ctx)
-                try:  # a prompt selection re-renders the form and can clear radios/text filled before it
-                    answers_log.update(await fill_form(ctx, "main"))
-                except NeedsInput:
-                    raise
-                self._trace(ctx, "after re-fill: " + await self._form_state(ctx))
-            # Only the real phone input: id^="phoneNumber" also matches the country-code search box and the extension.
-            phone = await self._visible(ctx.page.locator('input[name="phoneNumber"], input[data-automation-id="phone-number"]'))
-            if phone is not None:
-                raw = re.sub(r"\D", "", (answers().get("contact", {}) or {}).get("phone", ""))
-                national = raw[-10:] if len(raw) >= 10 else raw
-                before = (await phone.input_value() or "").strip()
-                if national and before != national:
-                    await phone.scroll_into_view_if_needed()
-                    await phone.fill(national)  # Playwright's fill: focuses via the DOM, unaffected by the sticky footer
-                    await phone.press("Tab")
-                    await ctx.human.pause(0.5, 1)
-                    answers_log["Phone Number"] = national
-                    self._trace(ctx, f"phone: '{before}' → '{await phone.input_value()}' (wanted {national})")
-            is_review = bool(re.search(r"\breview\b", text[:400], re.I)) and await page_has_text(ctx, r"^submit$|submit application", timeout=1)
+            await self._fill_page(ctx, answers_log)
+            heading = await self._step_signature(ctx, text)
+            is_review = bool(re.match(r"review", heading, re.I)) or (
+                bool(re.search(r"\breview\b", text[:400], re.I)) and await page_has_text(ctx, r"^submit$|submit application", timeout=1))
             if is_review:
                 if ctx.dry_run:
                     return ApplyResult(False, "dry run: reached the Review step, not submitted", extra={"answers": answers_log})
@@ -724,9 +725,8 @@ class Workday(_BoardSource):
                     # Ammar's rule for Workday: nothing filled from an assumption is submitted; ask him first.
                     raise NeedsInput(guessed)
                 await ctx.human.pause(3, 6)
-            heading = await self._step_signature(ctx, text)
             if heading == last_heading:
-                self._trace(ctx, "did not advance; state: " + await self._form_state(ctx))
+                self._trace(ctx, "did not advance; state: " + await self._form_state(ctx), always=True)
                 await self._dump_fields(ctx, [])
                 flagged = await self._error_fields(ctx) or ["this step did not advance after Save and Continue"]
                 raise NeedsInput([(f"{ctx.job.company} Workday form — {lbl}", "", []) for lbl in flagged])
@@ -753,7 +753,7 @@ class Workday(_BoardSource):
                     errors = await self._errors(ctx)
                 if errors:
                     flagged = await self._error_fields(ctx) or [e[:80] for e in errors[:4]]
-                    self._trace(ctx, "still flagged; state: " + await self._form_state(ctx))
+                    self._trace(ctx, "still flagged; state: " + await self._form_state(ctx), always=True)
                     dump = await self._dump_fields(ctx, [])
                     db.log(f"Workday fields still flagged ({'; '.join(flagged)[:120]}); markup saved to {dump}",
                            level="warning", source=self.name, kind="apply", job_id=ctx.job.id)
