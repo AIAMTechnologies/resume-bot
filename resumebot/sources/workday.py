@@ -370,6 +370,23 @@ class Workday(_BoardSource):
             fields = 0
         return f"{active or ctx.page.url.rstrip('/').rsplit('/', 1)[-1]}|{fields}"
 
+    async def _dump_fields(self, ctx: ApplyContext, labels: list[str]) -> str:
+        """Debug aid: save the flagged form containers' markup (attributes only, no values) to data/debug/."""
+        from ..config import DATA_DIR
+        import time
+        js = """(labels) => [...document.querySelectorAll('[data-automation-id^="formField-"]')]
+            .filter(f => { const l = ((f.querySelector('label')||{}).innerText||'').replace(/\\*/g,'').trim();
+                           return labels.length === 0 || labels.some(x => l.toLowerCase().includes(x.toLowerCase())); })
+            .map(f => f.outerHTML.replace(/value="[^"]*"/g, 'value="…"').slice(0, 6000)).join('\\n\\n<!-- ---- -->\\n\\n')"""
+        try:
+            html = await ctx.page.evaluate(js, labels)
+            out = DATA_DIR / "debug"; out.mkdir(parents=True, exist_ok=True)
+            path = out / f"workday_{ctx.job.id}_{int(time.time())}.html"
+            path.write_text(html or "(no matching containers)")
+            return str(path)
+        except Exception as error:  # noqa: BLE001
+            return f"dump failed: {error}"
+
     async def _next(self, ctx: ApplyContext) -> bool:
         """Click the step's Save and Continue / Next / Submit button."""
         btn = ctx.page.locator(A["next"])
@@ -577,6 +594,9 @@ class Workday(_BoardSource):
                     errors = await self._errors(ctx)
                 if errors:
                     flagged = await self._error_fields(ctx) or [e[:80] for e in errors[:4]]
+                    dump = await self._dump_fields(ctx, flagged)
+                    db.log(f"Workday fields still flagged ({'; '.join(flagged)[:120]}); markup saved to {dump}",
+                           level="warning", source=self.name, kind="apply", job_id=ctx.job.id)
                     raise NeedsInput([(f"{ctx.job.company} Workday form — {lbl}", "", []) for lbl in flagged])
             if is_review and await self._confirmed(ctx, SUCCESS_RE, timeout=25):
                 app_id = application_id(await self._page_text(ctx))
