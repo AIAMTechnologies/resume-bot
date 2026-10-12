@@ -317,21 +317,34 @@ class Workday(_BoardSource):
             box = ctx.page.locator(f'[data-rb-widget="{wdg["i"]}"]').first
             label = wdg["label"] or "Select"
             try:
+                opts_loc = ctx.page.locator('[data-automation-id="promptOption"], [data-automation-id="promptLeafNode"], [role="option"]')
+                guess = ""
                 if wdg["kind"] == "listbox":
                     await ctx.human.click(box.locator('button[aria-haspopup="listbox"]').first)
+                    await ctx.human.pause(1.5, 2.5)
                 else:
+                    # Workday multiselect: typing filters nothing until Enter runs the search; search by the answer's
+                    # most specific word first ("careers"), then the whole answer, then open the full prompt tree.
                     inp = box.locator('input').first
-                    await ctx.human.click(inp)
-                    guess = await ctx.answer(Field(label, "select", None, True))
-                    if guess:
-                        await ctx.human.type(inp, guess, typos=False)
-                await ctx.human.pause(1.5, 2.5)
-                opts_loc = ctx.page.locator('[data-automation-id="promptOption"], [data-automation-id="promptLeafNode"], [role="option"]')
+                    guess = await ctx.answer(Field(label, "select", None, True)) or ""
+                    words = [x for x in re.split(r"[^A-Za-z0-9]+", guess) if len(x) > 3 and x.lower() not in ("company", "page", "site", "website", "other")]
+                    found = False
+                    for term in ([words[0]] if words else []) + ([guess] if guess else []):
+                        await ctx.human.click(inp)
+                        await ctx.human.type(inp, term, typos=False)
+                        await ctx.page.keyboard.press("Enter")
+                        await ctx.human.pause(1.8, 2.8)
+                        if await opts_loc.count():
+                            found = True
+                            break
+                    if not found:
+                        icon = box.locator('[data-automation-id="promptIcon"]')
+                        if await icon.count():
+                            await ctx.human.click(icon.first)
+                            await ctx.human.pause(1.5, 2.5)
                 options = [o.strip() for o in await opts_loc.all_inner_texts() if o.strip()]
-                if not options and wdg["kind"] == "prompt":
-                    await ctx.page.keyboard.press("Enter")  # Workday accepts the typed value when it matches exactly
-                    await ctx.human.pause(1, 2)
-                    fixed.append(label)
+                if not options:
+                    await ctx.page.keyboard.press("Escape")
                     continue
                 answer = await ctx.answer(Field(label, "select", options, True))
                 pick = pick_option(answer, options) if answer else None
@@ -342,17 +355,22 @@ class Workday(_BoardSource):
                     continue
                 await ctx.human.click(opts_loc.filter(has_text=re.compile("^" + re.escape(pick) + "$")).first)
                 await ctx.human.pause(0.8, 1.5)
-                if wdg["kind"] == "prompt" and not await box.locator('[data-automation-id="selectedItem"], [data-automation-id^="selectedItem"]').count():
-                    # the click opened a sub-list or didn't register: type the leaf and confirm with Enter
-                    inp = box.locator('input').first
-                    await ctx.human.type(inp, pick, typos=False)
-                    await ctx.human.pause(1.2, 2)
-                    leaf = ctx.page.locator('[data-automation-id="promptOption"], [data-automation-id="promptLeafNode"], [role="option"]').filter(has_text=re.compile("^" + re.escape(pick) + "$"))
-                    if await leaf.count():
-                        await ctx.human.click(leaf.first)
-                    else:
-                        await ctx.page.keyboard.press("Enter")
-                    await ctx.human.pause(0.8, 1.5)
+                if wdg["kind"] == "prompt":
+                    selected = box.locator('[data-automation-id="selectedItem"], [data-automation-id^="selectedItem"]')
+                    for _ in range(2):
+                        if await selected.count():
+                            break
+                        # the click opened a sub-level: pick the best leaf there
+                        sub = [o.strip() for o in await opts_loc.all_inner_texts() if o.strip()]
+                        leaf = (pick_option(guess or answer or pick, sub) if sub else None) or (sub[0] if len(sub) == 1 else None)
+                        if not leaf:
+                            break
+                        await ctx.human.click(opts_loc.filter(has_text=re.compile("^" + re.escape(leaf) + "$")).first)
+                        await ctx.human.pause(0.8, 1.5)
+                    if not await selected.count():
+                        await ctx.page.keyboard.press("Escape")
+                        continue
+                    await ctx.page.keyboard.press("Escape")  # close the prompt, keep the selection
                 fixed.append(label)
             except Exception as error:  # noqa: BLE001
                 db.log(f"Workday widget '{label}' not filled: {error}"[:200], level="warning", source=self.name, kind="apply", job_id=ctx.job.id)
@@ -558,7 +576,7 @@ class Workday(_BoardSource):
                 raise
             for label in await self._fix_widgets(ctx, only_errors=False):
                 answers_log[label] = "(selected from Workday list)"
-            phone = ctx.page.locator('input[data-automation-id="phone-number"]')
+            phone = ctx.page.locator('input[name="phoneNumber"], input[id^="phoneNumber"], input[data-automation-id="phone-number"]')
             if await phone.count():
                 raw = re.sub(r"\D", "", (answers().get("contact", {}) or {}).get("phone", ""))
                 national = raw[-10:] if len(raw) >= 10 else raw
