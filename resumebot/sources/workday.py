@@ -96,7 +96,7 @@ A = {
     "create": '[data-automation-id="createAccountSubmitButton"]', "signin_link": '[data-automation-id="signInLink"]',
     "signin": '[data-automation-id="signInSubmitButton"]', "next": '[data-automation-id="bottom-navigation-next-button"]',
     "back": '[data-automation-id="bottom-navigation-back-button"]', "file": 'input[data-automation-id="file-upload-input-ref"]',
-    "error": '[data-automation-id="errorMessage"], [role="alert"]', "progress": '[data-automation-id="progressBar"]',
+    "error": '[data-automation-id="errorMessage"], [data-automation-id="inputAlert"], [role="alert"]', "progress": '[data-automation-id="progressBar"]',
 }
 SUCCESS_RE = (r"congratulations|application (has been|was) (successfully )?submitted|successfully submitted|"
               r"thank you for (applying|your application|submitting)|you.ve applied|application submitted")
@@ -262,7 +262,7 @@ class Workday(_BoardSource):
 
     async def _page_text(self, ctx: ApplyContext) -> str:
         try:
-            return await ctx.page.locator("main, body").first.inner_text(timeout=3000)
+            return await ctx.page.evaluate("() => document.body ? document.body.innerText : ''")
         except Exception:  # noqa: BLE001
             return ""
 
@@ -333,7 +333,9 @@ class Workday(_BoardSource):
                         fixed.append(label)
                     continue
                 if wdg["kind"] == "text":
-                    inp = box.locator('input, textarea').first
+                    inp = await self._visible(box.locator('input, textarea'))
+                    if inp is None:
+                        continue
                     if re.search(r"phone", label, re.I):
                         raw = re.sub(r"\D", "", (answers().get("contact", {}) or {}).get("phone", ""))
                         value = raw[-10:] if len(raw) >= 10 else raw
@@ -416,6 +418,25 @@ class Workday(_BoardSource):
         except Exception:  # noqa: BLE001
             fields = 0
         return f"{active or ctx.page.url.rstrip('/').rsplit('/', 1)[-1]}|{fields}"
+
+    async def _reserve_widgets(self, ctx: ApplyContext) -> None:
+        """Mark Workday's search prompts, listbox buttons and the phone input as handled, so the generic filler
+        doesn't type into a prompt's search box (which clears the selection) or format the phone its own way."""
+        try:
+            await ctx.page.evaluate("""() => document.querySelectorAll(
+                'input[data-uxi-widget-type="selectinput"], [data-automation-id="multiselectInputContainer"] input, '
+                + 'button[aria-haspopup="listbox"], input[name="phoneNumber"], input[id^="phoneNumber"]'
+            ).forEach(el => el.setAttribute('data-rb-done', '1'))""")
+        except Exception:  # noqa: BLE001
+            pass
+
+    async def _visible(self, loc):
+        """First visible element of a locator (Workday keeps hidden twins of some inputs)."""
+        n = await loc.count()
+        for i in range(n):
+            if await loc.nth(i).is_visible():
+                return loc.nth(i)
+        return loc.first if n else None
 
     def _trace(self, ctx: ApplyContext, msg: str) -> None:
         db.log(f"[wd] {msg}"[:300], source=self.name, kind="apply", job_id=ctx.job.id)
@@ -617,6 +638,7 @@ class Workday(_BoardSource):
                 await ctx.human.upload(upload.first, str(ctx.materials.resume_pdf))
                 answers_log["Resume"] = ctx.materials.resume_pdf.name
                 await ctx.human.pause(4, 7)  # parsing
+            await self._reserve_widgets(ctx)
             try:
                 answers_log.update(await fill_form(ctx, "main"))
             except NeedsInput:
@@ -627,22 +649,23 @@ class Workday(_BoardSource):
                 answers_log[label] = "(selected from Workday list)"
             if widgets_done:
                 self._trace(ctx, f"widgets {widgets_done}: " + await self._form_state(ctx))
+                await self._reserve_widgets(ctx)
                 try:  # a prompt selection re-renders the form and can clear radios/text filled before it
                     answers_log.update(await fill_form(ctx, "main"))
                 except NeedsInput:
                     raise
                 self._trace(ctx, "after re-fill: " + await self._form_state(ctx))
-            phone = ctx.page.locator('input[name="phoneNumber"], input[id^="phoneNumber"], input[data-automation-id="phone-number"]')
-            if await phone.count():
+            phone = await self._visible(ctx.page.locator('input[name="phoneNumber"], input[id^="phoneNumber"], input[data-automation-id="phone-number"]'))
+            if phone is not None:
                 raw = re.sub(r"\D", "", (answers().get("contact", {}) or {}).get("phone", ""))
                 national = raw[-10:] if len(raw) >= 10 else raw
-                before = (await phone.first.input_value() or "").strip()
+                before = (await phone.input_value() or "").strip()
                 if national and before != national:
-                    await ctx.human.type(phone.first, national, typos=False)
+                    await ctx.human.type(phone, national, typos=False)
                     await ctx.page.keyboard.press("Tab")
                     await ctx.human.pause(0.5, 1)
                     answers_log["Phone Number"] = national
-                    self._trace(ctx, f"phone: '{before}' → '{await phone.first.input_value()}' (wanted {national})")
+                    self._trace(ctx, f"phone: '{before}' → '{await phone.input_value()}' (wanted {national})")
             is_review = bool(re.search(r"\breview\b", text[:400], re.I)) and await page_has_text(ctx, r"^submit$|submit application", timeout=1)
             if is_review:
                 if ctx.dry_run:
