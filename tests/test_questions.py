@@ -250,3 +250,9 @@ async def test_workday_phone_is_national_digits():
     ans = Answerer("Security Manager", "TD", "desc", "Toronto, ON", source="workday")
     v = await ans(Field("Phone Number", "text", None, True))
     assert v.isdigit() and len(v) == 10
+
+
+def test_workday_language_rows_are_english_and_fluent():
+    assert from_rules(Field("I am fluent in this language.", "checkbox", ["Yes", "No"]), job_location="Toronto, ON") == "Yes"
+    assert from_rules(Field("Overall Proficiency", "select", ["Basic", "Intermediate", "Fluent", "Native"]), job_location="Toronto, ON") == "Fluent"
+    assert from_rules(Field("Language", "select", ["English", "French"]), job_location="Toronto, ON") == "English"

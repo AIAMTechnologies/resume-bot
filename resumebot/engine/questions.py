@@ -56,6 +56,10 @@ RULES: list[tuple[str, str]] = [
     (r"preferred (first )?name", "contact.preferred_name"),
     (r"^full name$|^name$|^your name", "__full_name"),
     (r"e ?mail", "contact.email"),
+    # Workday "Languages" section: one row for English, fluent in everything.
+    (r"fluent in this language", "__yes"),
+    (r"(overall|reading|speaking|writing|comprehension)\s*(proficiency)?$|proficiency", "__fluent"),
+    (r"^language$|^languages?\b|which language", "__language"),
     (r"country (phone|dialing|calling) code|phone (country|dialing) code|country code", "__phone_country"),
     (r"phone (device )?type|device type", "__phone_type"),
     (r"\bextension\b|\bext\.?\b", "__blank"),
@@ -130,6 +134,12 @@ def _special(key: str, question: str, job_location: str) -> str:
         return "No"
     if key == "__blank":  # optional detail we never have (phone extension)
         return ""
+    if key == "__yes":
+        return "Yes"
+    if key == "__fluent":
+        return "Fluent"
+    if key == "__language":
+        return "English"
     if key == "__phone_country":  # Workday "Country Phone Code": the option reads "Canada (+1)"
         return "Canada (+1)"
     if key == "__phone_type":
