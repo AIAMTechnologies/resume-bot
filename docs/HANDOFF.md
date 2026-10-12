@@ -182,6 +182,13 @@ insurance licence, today's date, applicant name. TD's screening answers (18+, di
 resides in Canada, no relatives at TD, no recent EY, no PEP) are remembered. Trace lines `[wd] …` and
 `data/debug/workday_<job>_<ts>.html` dumps show the form state whenever it stops.
 
+**Open issue (2026-10-12 19:30):** on BMO and CPP Investments the "Phone Device Type" listbox stays empty (TD's was
+filled by the generic filler). The widget driver opens it but `pick_option("Mobile", options)` finds nothing — the
+option selectors (`[role=option]`, `#<aria-controls> li`, `[data-automation-label]`) probably return unrelated
+elements. Next step: log the collected options for that field (the probe only fires when zero options are found),
+then narrow the selector to the element named by the button's `aria-controls`. CPP's account exists now (no
+verification needed); both jobs are in review with a placeholder question — clear it and re-queue after the fix.
+
 ## Workday (2026-10-06, phase 1 = discovery)
 Ammar's pick for "a lever that moves outcomes": the $130k+ Canadian manager roles live on Workday (banks, insurers,
 pensions, Big 4), not on Greenhouse/Lever. `sources/workday.py` now discovers through Workday's public JSON API
