@@ -478,12 +478,19 @@ class Workday(_BoardSource):
     async def _next(self, ctx: ApplyContext) -> bool:
         """Click the step's Save and Continue / Next / Submit button."""
         btn = ctx.page.locator(A["next"])
+        if not await btn.count():
+            btn = ctx.page.get_by_role("button", name=re.compile(r"save and continue|^next$|^continue$|^submit$", re.I))
         if await btn.count():
-            await btn.first.scroll_into_view_if_needed()
-            await btn.first.click()  # Playwright's click waits for actionability (the bar is sticky; mouse math misses it)
+            target = btn.first
+            try:
+                self._trace(ctx, f"next: clicking '{(await target.inner_text(timeout=1000)).strip()[:30]}'")
+            except Exception:  # noqa: BLE001
+                pass
+            await target.scroll_into_view_if_needed()
+            await target.click()  # Playwright's click waits for actionability (the bar is sticky; mouse math misses it)
             await ctx.human.pause(2, 4)
             return True
-        return await click_button(ctx, "save and continue", "^next$", "^continue$", "^submit$")
+        return False
 
     async def _account(self, ctx: ApplyContext) -> ApplyResult | None:
         """Create the candidate-home account on this tenant, or sign in if it exists. Email verification is yours."""
@@ -657,7 +664,8 @@ class Workday(_BoardSource):
                 except NeedsInput:
                     raise
                 self._trace(ctx, "after re-fill: " + await self._form_state(ctx))
-            phone = await self._visible(ctx.page.locator('input[name="phoneNumber"], input[id^="phoneNumber"], input[data-automation-id="phone-number"]'))
+            # Only the real phone input: id^="phoneNumber" also matches the country-code search box and the extension.
+            phone = await self._visible(ctx.page.locator('input[name="phoneNumber"], input[data-automation-id="phone-number"]'))
             if phone is not None:
                 raw = re.sub(r"\D", "", (answers().get("contact", {}) or {}).get("phone", ""))
                 national = raw[-10:] if len(raw) >= 10 else raw
