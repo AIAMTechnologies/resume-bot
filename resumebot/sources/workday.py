@@ -632,10 +632,16 @@ class Workday(_BoardSource):
                 flagged = await self._error_fields(ctx) or ["this step did not advance after Save and Continue"]
                 raise NeedsInput([(f"{ctx.job.company} Workday form — {lbl}", "", []) for lbl in flagged])
             last_heading = heading
+            db.log(f"Workday step {page_no + 1}: {heading}", source=self.name, kind="apply", job_id=ctx.job.id)
             if not await self._next(ctx):
                 return ApplyResult(False, f"stopped at step {page_no + 1}: no Save and Continue / Next button on “{heading[:80]}” ({ctx.page.url[-60:]})",
                                    extra={"answers": answers_log})
             await ctx.human.pause(2, 4)
+            for _ in range(8):  # give Workday time to validate or move to the next step
+                if await self._errors(ctx) or await self._step_signature(ctx, "") != heading \
+                        or await page_has_text(ctx, SUCCESS_RE, timeout=0.5):
+                    break
+                await ctx.human.pause(1.5, 2.5)
             errors = await self._errors(ctx)
             if errors:
                 # Workday flagged fields: fix its own widgets once, press again; still flagged → ask Ammar, don't loop.
