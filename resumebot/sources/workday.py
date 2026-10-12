@@ -342,8 +342,9 @@ class Workday(_BoardSource):
                     else:
                         value = await ctx.answer(Field(label, "text", None, True))
                     if value:
-                        await ctx.human.type(inp, value, typos=False)
-                        await ctx.page.keyboard.press("Tab")
+                        await inp.scroll_into_view_if_needed()
+                        await inp.fill(value)
+                        await inp.press("Tab")
                         await ctx.human.pause(0.6, 1.2)
                         fixed.append(label)
                     continue
@@ -478,7 +479,8 @@ class Workday(_BoardSource):
         """Click the step's Save and Continue / Next / Submit button."""
         btn = ctx.page.locator(A["next"])
         if await btn.count():
-            await ctx.human.click(btn.first)
+            await btn.first.scroll_into_view_if_needed()
+            await btn.first.click()  # Playwright's click waits for actionability (the bar is sticky; mouse math misses it)
             await ctx.human.pause(2, 4)
             return True
         return await click_button(ctx, "save and continue", "^next$", "^continue$", "^submit$")
@@ -661,8 +663,9 @@ class Workday(_BoardSource):
                 national = raw[-10:] if len(raw) >= 10 else raw
                 before = (await phone.input_value() or "").strip()
                 if national and before != national:
-                    await ctx.human.type(phone, national, typos=False)
-                    await ctx.page.keyboard.press("Tab")
+                    await phone.scroll_into_view_if_needed()
+                    await phone.fill(national)  # Playwright's fill: focuses via the DOM, unaffected by the sticky footer
+                    await phone.press("Tab")
                     await ctx.human.pause(0.5, 1)
                     answers_log["Phone Number"] = national
                     self._trace(ctx, f"phone: '{before}' → '{await phone.input_value()}' (wanted {national})")
