@@ -300,6 +300,13 @@ class Workday(_BoardSource):
             const err = !!f.querySelector('[data-automation-id="errorMessage"], [aria-invalid="true"]');
             const prompt = f.querySelector('input[data-uxi-widget-type="selectinput"], input[placeholder="Search"], [data-automation-id="multiselectInputContainer"] input, input[aria-haspopup]');
             const listbox = f.querySelector('button[aria-haspopup="listbox"]');
+            const radios = [...f.querySelectorAll('input[type="radio"]')];
+            const plain = (!prompt && !listbox && !radios.length) ? f.querySelector('input[type="text"], input:not([type]), textarea') : null;
+            if (onlyErrors && err && (radios.length || plain)) {
+                f.setAttribute('data-rb-widget', String(i));
+                return {i, label, kind: radios.length ? 'radio' : 'text',
+                        options: radios.map(r => ((f.querySelector('label[for="' + r.id + '"]')||{}).innerText||'').trim()).filter(Boolean)};
+            }
             const selected = !!f.querySelector('[data-automation-id="selectedItem"], [data-automation-id="selectedItemList"] *');
             const value = listbox ? (listbox.innerText || '').trim() : (prompt ? prompt.value : '');
             const empty = !selected && (!value || /^select one$/i.test(value));
@@ -317,6 +324,27 @@ class Workday(_BoardSource):
             box = ctx.page.locator(f'[data-rb-widget="{wdg["i"]}"]').first
             label = wdg["label"] or "Select"
             try:
+                if wdg["kind"] == "radio":
+                    answer = await ctx.answer(Field(label, "radio", wdg.get("options") or [], True))
+                    pick = pick_option(answer, wdg.get("options") or []) if answer else None
+                    if pick:
+                        await ctx.human.click(box.locator("label").filter(has_text=re.compile("^" + re.escape(pick) + "$")).first)
+                        await ctx.human.pause(0.6, 1.2)
+                        fixed.append(label)
+                    continue
+                if wdg["kind"] == "text":
+                    inp = box.locator('input, textarea').first
+                    if re.search(r"phone", label, re.I):
+                        raw = re.sub(r"\D", "", (answers().get("contact", {}) or {}).get("phone", ""))
+                        value = raw[-10:] if len(raw) >= 10 else raw
+                    else:
+                        value = await ctx.answer(Field(label, "text", None, True))
+                    if value:
+                        await ctx.human.type(inp, value, typos=False)
+                        await ctx.page.keyboard.press("Tab")
+                        await ctx.human.pause(0.6, 1.2)
+                        fixed.append(label)
+                    continue
                 opts_loc = ctx.page.locator('[data-automation-id="promptOption"], [data-automation-id="promptLeafNode"], [role="option"]')
                 guess = ""
                 if wdg["kind"] == "listbox":
@@ -574,14 +602,21 @@ class Workday(_BoardSource):
                 answers_log.update(await fill_form(ctx, "main"))
             except NeedsInput:
                 raise
-            for label in await self._fix_widgets(ctx, only_errors=False):
+            widgets_done = await self._fix_widgets(ctx, only_errors=False)
+            for label in widgets_done:
                 answers_log[label] = "(selected from Workday list)"
+            if widgets_done:
+                try:  # a prompt selection re-renders the form and can clear radios/text filled before it
+                    answers_log.update(await fill_form(ctx, "main"))
+                except NeedsInput:
+                    raise
             phone = ctx.page.locator('input[name="phoneNumber"], input[id^="phoneNumber"], input[data-automation-id="phone-number"]')
             if await phone.count():
                 raw = re.sub(r"\D", "", (answers().get("contact", {}) or {}).get("phone", ""))
                 national = raw[-10:] if len(raw) >= 10 else raw
                 if national and (await phone.first.input_value() or "").strip() != national:
                     await ctx.human.type(phone.first, national, typos=False)
+                    await ctx.page.keyboard.press("Tab")
                     answers_log["Phone Number"] = national
             is_review = bool(re.search(r"\breview\b", text[:400], re.I)) and await page_has_text(ctx, r"^submit$|submit application", timeout=1)
             if is_review:
