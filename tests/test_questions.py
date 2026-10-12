@@ -256,3 +256,9 @@ def test_workday_language_rows_are_english_and_fluent():
     assert from_rules(Field("I am fluent in this language.", "checkbox", ["Yes", "No"]), job_location="Toronto, ON") == "Yes"
     assert from_rules(Field("Overall Proficiency", "select", ["Basic", "Intermediate", "Fluent", "Native"]), job_location="Toronto, ON") == "Fluent"
     assert from_rules(Field("Language", "select", ["English", "French"]), job_location="Toronto, ON") == "English"
+
+
+def test_workday_signature_date_and_applicant_name():
+    from datetime import date
+    assert from_rules(Field("Today's Date", "text", None, True), job_location="Toronto, ON") == date.today().strftime("%m/%d/%Y")
+    assert from_rules(Field("Employee Name", "text", None, True), job_location="Toronto, ON")  # the configured full name

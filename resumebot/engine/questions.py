@@ -54,9 +54,10 @@ RULES: list[tuple[str, str]] = [
     (r"^(legal )?first name|given name", "contact.first_name"),
     (r"^(legal )?last name|surname|family name", "contact.last_name"),
     (r"preferred (first )?name", "contact.preferred_name"),
-    (r"^full name$|^name$|^your name", "__full_name"),
+    (r"^full name$|^name$|^your name|employee name|applicant name|candidate name|printed name|your name", "__full_name"),
     (r"e ?mail", "contact.email"),
     # Workday "Languages" section: one row for English, fluent in everything.
+    (r"today.s date|date signed|signature date|^date$|date of (signature|submission)", "__today"),
     (r"fluent in this language", "__yes"),
     (r"(overall|reading|speaking|writing|comprehension)\s*(proficiency)?$|proficiency", "__fluent"),
     (r"^language$|^languages?\b|which language", "__language"),
@@ -136,6 +137,9 @@ def _special(key: str, question: str, job_location: str) -> str:
         return ""
     if key == "__yes":
         return "Yes"
+    if key == "__today":
+        from datetime import date
+        return date.today().strftime("%m/%d/%Y")
     if key == "__fluent":
         return "Fluent"
     if key == "__language":

@@ -300,6 +300,13 @@ class Workday(_BoardSource):
             const err = !!f.querySelector('[data-automation-id="errorMessage"], [aria-invalid="true"]');
             const prompt = f.querySelector('input[data-uxi-widget-type="selectinput"], input[placeholder="Search"], [data-automation-id="multiselectInputContainer"] input, input[aria-haspopup]');
             const listbox = f.querySelector('button[aria-haspopup="listbox"]');
+            const dateM = f.querySelector('[data-automation-id="dateSectionMonth-input"]');
+            if (dateM && !prompt && !listbox) {
+                const parts = ['Month','Day','Year'].map(p => (f.querySelector('[data-automation-id="dateSection' + p + '-input"]')||{}).value || '');
+                const emptyDate = !parts[0] || !parts[2];
+                if (onlyErrors ? err : (required && emptyDate)) { f.setAttribute('data-rb-widget', String(i)); return {i, label, kind: 'date', hasDay: !!f.querySelector('[data-automation-id="dateSectionDay-input"]')}; }
+                return null;
+            }
             const radios = [...f.querySelectorAll('input[type="radio"]')];
             const plain = (!prompt && !listbox && !radios.length) ? f.querySelector('input[type="text"], input:not([type]), textarea') : null;
             if (onlyErrors && err && (radios.length || plain)) {
@@ -324,6 +331,23 @@ class Workday(_BoardSource):
             box = ctx.page.locator(f'[data-rb-widget="{wdg["i"]}"]').first
             label = wdg["label"] or "Select"
             try:
+                if wdg["kind"] == "date":
+                    value = await ctx.answer(Field(label, "date", None, True))  # "MM/DD/YYYY"
+                    m = re.match(r"(\d{1,2})/(\d{1,2})/(\d{4})", value or "")
+                    if not m:
+                        continue
+                    for part, val in (("Month", m.group(1)), ("Day", m.group(2)), ("Year", m.group(3))):
+                        if part == "Day" and not wdg.get("hasDay"):
+                            continue
+                        inp = box.locator(f'[data-automation-id="dateSection{part}-input"]')
+                        if await inp.count():
+                            await inp.first.click()
+                            await inp.first.press("Control+a")
+                            await inp.first.type(val.zfill(2) if part != "Year" else val, delay=60)
+                    await ctx.page.keyboard.press("Tab")
+                    await ctx.human.pause(0.5, 1)
+                    fixed.append(label)
+                    continue
                 if wdg["kind"] == "radio":
                     answer = await ctx.answer(Field(label, "radio", wdg.get("options") or [], True))
                     pick = pick_option(answer, wdg.get("options") or []) if answer else None
@@ -612,8 +636,11 @@ class Workday(_BoardSource):
         await self._open_and_read(ctx, job.apply_url or job.url.rstrip("/") + "/apply")
         if await page_has_text(ctx, CLOSED_RE, timeout=2):
             raise PostingClosed(ctx.page.url)
+        # A stopped attempt leaves a draft: Workday offers to continue it. Take that (our answers are saved in it).
+        if await click_button(ctx, r"^continue( application)?$|resume application|continue where"):
+            await ctx.human.pause(2.5, 4.5)
         # Step 0: how to apply → upload the tailored resume so Workday pre-fills experience.
-        if not await click_button(ctx, "autofill with resume"):
+        elif not await click_button(ctx, "autofill with resume"):
             link = ctx.page.locator('a[href*="autofillWithResume"], [data-automation-id="autofillWithResume"]')
             if await link.count():
                 await ctx.human.click(link.first)
