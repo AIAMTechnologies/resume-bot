@@ -636,8 +636,12 @@ class Workday(_BoardSource):
         await self._open_and_read(ctx, job.apply_url or job.url.rstrip("/") + "/apply")
         if await page_has_text(ctx, CLOSED_RE, timeout=2):
             raise PostingClosed(ctx.page.url)
-        # A stopped attempt leaves a draft: Workday offers to continue it. Take that (our answers are saved in it).
-        if await click_button(ctx, r"^continue( application)?$|resume application|continue where"):
+        # A stopped attempt leaves a draft: Workday either offers to continue it or opens straight into the step
+        # form (our answers are saved in it). Either way, skip the "how to apply" choice.
+        in_form = bool(await ctx.page.locator(f'{A["next"]}, [data-automation-id="progressBar"], [data-automation-id^="formField"]').count())
+        if in_form:
+            self._trace(ctx, "resuming the saved draft")
+        elif await click_button(ctx, r"^continue( application)?$|resume application|continue where"):
             await ctx.human.pause(2.5, 4.5)
         # Step 0: how to apply → upload the tailored resume so Workday pre-fills experience.
         elif not await click_button(ctx, "autofill with resume"):
