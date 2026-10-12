@@ -357,6 +357,19 @@ class Workday(_BoardSource):
                 db.log(f"Workday widget '{label}' not filled: {error}"[:200], level="warning", source=self.name, kind="apply", job_id=ctx.job.id)
         return fixed
 
+    async def _step_signature(self, ctx: ApplyContext, text: str) -> str:
+        """What identifies the current step: Workday's active progress-bar label, else the URL's last segment,
+        plus the number of form fields (the page header is identical on every step, so it can't be used)."""
+        try:
+            active = (await ctx.page.locator('[data-automation-id="progressBarActiveStep"]').first.inner_text(timeout=1500)).strip()
+        except Exception:  # noqa: BLE001
+            active = ""
+        try:
+            fields = await ctx.page.locator('[data-automation-id^="formField-"]').count()
+        except Exception:  # noqa: BLE001
+            fields = 0
+        return f"{active or ctx.page.url.rstrip('/').rsplit('/', 1)[-1]}|{fields}"
+
     async def _next(self, ctx: ApplyContext) -> bool:
         """Click the step's Save and Continue / Next / Submit button."""
         btn = ctx.page.locator(A["next"])
@@ -543,7 +556,7 @@ class Workday(_BoardSource):
                     # Ammar's rule for Workday: nothing filled from an assumption is submitted; ask him first.
                     raise NeedsInput(guessed)
                 await ctx.human.pause(3, 6)
-            heading = re.sub(r"\s+", " ", text[:160]).strip()
+            heading = await self._step_signature(ctx, text)
             if heading == last_heading:
                 flagged = await self._error_fields(ctx) or ["this step did not advance after Save and Continue"]
                 raise NeedsInput([(f"{ctx.job.company} Workday form — {lbl}", "", []) for lbl in flagged])
