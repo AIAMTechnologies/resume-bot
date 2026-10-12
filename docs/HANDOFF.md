@@ -229,8 +229,12 @@ in `.env`.
 ## Restarting safely
 `scripts/safe_restart.sh` (also copied to `/tmp/safe_restart.sh`, which a reboot wipes): pauses globally, waits until no
 job is `applying`, kills the bot by PID, starts it with nohup, waits for the dashboard. Pause the linkedin and workday
-lanes first so card preparation doesn't keep it waiting, resume them after. **The bot does not survive a reboot** — the
-Mac rebooted on 2026-10-07 ~1 pm and nothing ran until 2026-10-12 15:28; a LaunchAgent is the fix (Ammar to approve).
+lanes first so card preparation doesn't keep it waiting, resume them after. **Root cause of both outages (Oct 7 00:32 and Oct 12 16:17): the bot had been started from a Claude
+shell, so it died when that Claude session ended.** Start it detached (`start_new_session=True`, as the script now
+does; pid in `data/bot.pid`). A LaunchAgent (`~/Library/LaunchAgents/com.ammar.resumebot.plist`, currently booted
+out) fails with EX_CONFIG because launchd agents cannot enter `~/Documents` without Full Disk Access — to make the bot
+reboot-proof, Ammar grants Full Disk Access to `.venv/bin/python` (or the repo moves out of Documents), then
+`launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.ammar.resumebot.plist`.
 
 ## How applying works
 - Portals (Greenhouse, Ashby, Lever + SmartRecruiters, JazzHR, Workable, Recruitee) run **3 parallel lanes** each,

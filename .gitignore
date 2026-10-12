@@ -20,3 +20,4 @@ output/
 # stray SQLite files created by running tools in the repo root (the real database is data/resumebot.db)
 /resumebot.db*
 .fuse_hidden*
+data/bot.pid
