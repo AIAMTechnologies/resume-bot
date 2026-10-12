@@ -226,6 +226,12 @@ found no CLI from 12:20 pm and ran on the Codex fallback (some scoring failures 
 `llm/claude_cli.py` now globs both layouts and picks the newest executable. If it recurs, set `CLAUDE_CLI_PATH`
 in `.env`.
 
+## Restarting safely
+`scripts/safe_restart.sh` (also copied to `/tmp/safe_restart.sh`, which a reboot wipes): pauses globally, waits until no
+job is `applying`, kills the bot by PID, starts it with nohup, waits for the dashboard. Pause the linkedin and workday
+lanes first so card preparation doesn't keep it waiting, resume them after. **The bot does not survive a reboot** — the
+Mac rebooted on 2026-10-07 ~1 pm and nothing ran until 2026-10-12 15:28; a LaunchAgent is the fix (Ammar to approve).
+
 ## How applying works
 - Portals (Greenhouse, Ashby, Lever + SmartRecruiters, JazzHR, Workable, Recruitee) run **3 parallel lanes** each,
   one Chrome tab per application. The four newer boards have no companies configured (`companies.yaml`) — they only
