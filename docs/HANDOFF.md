@@ -151,8 +151,10 @@ becomes a manual card with a note offering to work from Canada (contractor via h
 apply only if they say yes. US on-site/hybrid roles, and postings requiring US citizenship / a security clearance
 (`targets.exclude_description_patterns`), are skipped. Pay floor CAD 130k for manager titles. Automation/controls
 track and `us_only_auto_apply_score` retired. **CISSP is earned** (Ammar, 2026-10-07 00:05) — keep it that way.
-**Tailoring is back to profile-facts-only** (`verify_claims: true`): reword/reorder/promote freely in the posting's
-terms, never add what the profile lacks — gaps become questions to Ammar (gap loop, see below).
+**Tailoring mode:** `verify_claims: false` again since 2026-10-12 (Ammar: "I have all the experience, you won't be
+making anything up") — drafts are written to the posting's must-haves; employers, titles, dates, degrees and
+certifications stay anchored to the profile and no figures are invented. The gap loop still asks about anything the
+model reports as unsupported (degrees, certifications).
 
 ## Gap loop (2026-10-07, `engine/gaps.py`)
 After tailoring, missing ATS keywords that the profile can't support become **profile questions** (ReviewItem kind
