@@ -578,6 +578,9 @@ class Workday(_BoardSource):
         for _ in range(5):  # progress bar renders before the form fields
             if await ctx.page.locator(A["email"]).count():
                 break
+            # Some tenants (CPP Investments) show Apple/Google/LinkedIn first and hide the email form behind a button.
+            if await click_button(ctx, r"(sign in|sign up|log in|create (an )?account|continue|register) with email|use (my )?email"):
+                await ctx.human.pause(2, 3)
             await ctx.human.pause(1.5, 2.5)
         if not await ctx.page.locator(A["email"]).count():
             return None  # already signed in on this tenant (persistent profile)
@@ -605,6 +608,23 @@ class Workday(_BoardSource):
             await fill_login(create=False)
             outcome = await settled()
             state = account_state(await self._page_text(ctx) + " " + " ".join(await self._errors(ctx)))
+        if outcome == "login" and not creating and state != "verify":
+            # Sign-in form shown first and we have no account here yet: take the "Create Account" link.
+            link = ctx.page.locator('[data-automation-id="createAccountLink"]')
+            if await link.count():
+                await ctx.human.click(link.first)
+            else:
+                await click_button(ctx, r"^create account$|create an account|sign up|register")
+            await ctx.human.pause(2, 3)
+            if await ctx.page.locator(A["create"]).count():
+                creating = True
+                await fill_login(create=True)
+                outcome = await settled()
+                state = account_state(await self._page_text(ctx) + " " + " ".join(await self._errors(ctx)))
+                if outcome == "login" and state != "exists" and not await self._errors(ctx):
+                    await fill_login(create=False)
+                    outcome = await settled()
+                    state = account_state(await self._page_text(ctx) + " " + " ".join(await self._errors(ctx)))
         if outcome == "verify":
             state = "verify"
         if state == "exists" and creating:
