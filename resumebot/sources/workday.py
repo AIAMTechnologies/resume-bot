@@ -149,6 +149,27 @@ def application_id(text: str) -> str:
     return m.group(1) if m else ""
 
 
+def pick_option(answer: str, options: list[str]) -> str | None:
+    """Exact match first, then the option that starts with the answer's leading word ("Canada (+1)" → "Canada (+1)",
+    never "American Samoa (+1)"), then the generic fuzzy chooser."""
+    low = answer.strip().lower()
+    for o in options:
+        if o.strip().lower() == low:
+            return o
+    head = re.split(r"[\s(]+", answer.strip())[0].lower() if answer.strip() else ""
+    starts = [o for o in options if head and o.strip().lower().startswith(head)]
+    if len(starts) == 1 or (starts and len(head) > 3):
+        return starts[0]
+    fuzzy = closest_option(answer, options)
+    if fuzzy:
+        return fuzzy
+    # Shared significant words ("Company careers page" → "TD Careers Website").
+    stop = {"the", "a", "an", "of", "and", "or", "page", "site", "website", "other"}
+    words = {x for x in re.split(r"[^a-z0-9]+", low) if len(x) > 2 and x not in stop}
+    scored = sorted(((len(words & {x for x in re.split(r"[^a-z0-9]+", o.lower()) if x}), o) for o in options), reverse=True)
+    return scored[0][1] if scored and scored[0][0] else None
+
+
 def account_state(text: str) -> str:
     """Classify the page after the account step: 'exists' (sign in instead), 'verify' (email check for you), 'ok'."""
     low = (text or "").lower()
@@ -249,17 +270,25 @@ class Workday(_BoardSource):
         try:
             texts = await ctx.page.locator(A["error"]).all_inner_texts()
         except Exception:  # noqa: BLE001
-            return []
-        return [t.strip() for t in texts if t.strip()]
+            texts = []
+        found = [t.strip() for t in texts if t.strip()]
+        text = await self._page_text(ctx)
+        if re.search(r"\bErrors? Found\b", text, re.I):
+            found += [m.strip() for m in re.findall(r"^\s*(?:\d+\.\s*)?Error\s*[-:–]\s*(.+)$", text, re.M | re.I)]
+        return list(dict.fromkeys(found))
 
     async def _error_fields(self, ctx: ApplyContext) -> list[str]:
         """Labels of the form fields Workday flagged after Save and Continue."""
+        labels: list[str] = []
         try:
-            return await ctx.page.evaluate("""() => [...document.querySelectorAll('[data-automation-id^="formField-"]')]
+            labels = await ctx.page.evaluate("""() => [...document.querySelectorAll('[data-automation-id^="formField-"]')]
                 .filter(f => f.querySelector('[data-automation-id="errorMessage"], [aria-invalid="true"]'))
                 .map(f => (f.querySelector('label') || {}).innerText || f.getAttribute('data-automation-id')).map(t => t.replace(/\\*/g,'').trim())""")
         except Exception:  # noqa: BLE001
-            return []
+            pass
+        text = await self._page_text(ctx)
+        labels += [m.strip() for m in re.findall(r"^\s*(?:\d+\.\s*)?Error\s*-\s*(.+)$", text, re.M | re.I)]
+        return list(dict.fromkeys(l for l in labels if l))
 
     async def _fix_widgets(self, ctx: ApplyContext, only_errors: bool) -> list[str]:
         """Workday's own widgets, which the generic filler can't drive: searchable prompts (type → pick from the list)
@@ -304,14 +333,25 @@ class Workday(_BoardSource):
                     fixed.append(label)
                     continue
                 answer = await ctx.answer(Field(label, "select", options, True))
-                pick = closest_option(answer, options) if answer else None
+                pick = pick_option(answer, options) if answer else None
                 if pick is None and len(options) == 1:
                     pick = options[0]
                 if pick is None:
                     await ctx.page.keyboard.press("Escape")
                     continue
-                await ctx.human.click(opts_loc.filter(has_text=pick).first)
+                await ctx.human.click(opts_loc.filter(has_text=re.compile("^" + re.escape(pick) + "$")).first)
                 await ctx.human.pause(0.8, 1.5)
+                if wdg["kind"] == "prompt" and not await box.locator('[data-automation-id="selectedItem"], [data-automation-id^="selectedItem"]').count():
+                    # the click opened a sub-list or didn't register: type the leaf and confirm with Enter
+                    inp = box.locator('input').first
+                    await ctx.human.type(inp, pick, typos=False)
+                    await ctx.human.pause(1.2, 2)
+                    leaf = ctx.page.locator('[data-automation-id="promptOption"], [data-automation-id="promptLeafNode"], [role="option"]').filter(has_text=re.compile("^" + re.escape(pick) + "$"))
+                    if await leaf.count():
+                        await ctx.human.click(leaf.first)
+                    else:
+                        await ctx.page.keyboard.press("Enter")
+                    await ctx.human.pause(0.8, 1.5)
                 fixed.append(label)
             except Exception as error:  # noqa: BLE001
                 db.log(f"Workday widget '{label}' not filled: {error}"[:200], level="warning", source=self.name, kind="apply", job_id=ctx.job.id)
@@ -459,6 +499,7 @@ class Workday(_BoardSource):
         if early is not None:
             return early
         answers_log: dict[str, str] = {}
+        last_heading = ""
         for page_no in range(MAX_PAGES):
             await guards.check_page(ctx.page)
             for _ in range(15):  # spinner between steps
@@ -486,6 +527,13 @@ class Workday(_BoardSource):
                 raise
             for label in await self._fix_widgets(ctx, only_errors=False):
                 answers_log[label] = "(selected from Workday list)"
+            phone = ctx.page.locator('input[data-automation-id="phone-number"]')
+            if await phone.count():
+                raw = re.sub(r"\D", "", (answers().get("contact", {}) or {}).get("phone", ""))
+                national = raw[-10:] if len(raw) >= 10 else raw
+                if national and (await phone.first.input_value() or "").strip() != national:
+                    await ctx.human.type(phone.first, national, typos=False)
+                    answers_log["Phone Number"] = national
             is_review = bool(re.search(r"\breview\b", text[:400], re.I)) and await page_has_text(ctx, r"^submit$|submit application", timeout=1)
             if is_review:
                 if ctx.dry_run:
@@ -495,8 +543,12 @@ class Workday(_BoardSource):
                     # Ammar's rule for Workday: nothing filled from an assumption is submitted; ask him first.
                     raise NeedsInput(guessed)
                 await ctx.human.pause(3, 6)
+            heading = re.sub(r"\s+", " ", text[:160]).strip()
+            if heading == last_heading:
+                flagged = await self._error_fields(ctx) or ["this step did not advance after Save and Continue"]
+                raise NeedsInput([(f"{ctx.job.company} Workday form — {lbl}", "", []) for lbl in flagged])
+            last_heading = heading
             if not await self._next(ctx):
-                heading = re.sub(r"\s+", " ", text[:120]).strip()
                 return ApplyResult(False, f"stopped at step {page_no + 1}: no Save and Continue / Next button on “{heading[:80]}” ({ctx.page.url[-60:]})",
                                    extra={"answers": answers_log})
             await ctx.human.pause(2, 4)

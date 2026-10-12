@@ -51,3 +51,11 @@ def test_tenant_password_falls_back_to_env_without_a_keychain(monkeypatch):
     monkeypatch.setattr(workday, "_security", lambda *a: (1, ""))
     monkeypatch.setattr(workday, "env", lambda: type("E", (), {"workday_password": "Shared!Pw1a"})())
     assert workday.tenant_password("td", "me@example.com") == "Shared!Pw1a"
+
+
+def test_pick_option_prefers_exact_then_prefix():
+    opts = ["American Samoa (+1)", "Canada (+1)", "United States of America (+1)"]
+    assert workday.pick_option("Canada (+1)", opts) == "Canada (+1)"
+    assert workday.pick_option("Canada", opts) == "Canada (+1)"
+    assert workday.pick_option("TD Careers Website", ["Job Board", "TD Careers Website", "Referral"]) == "TD Careers Website"
+    assert workday.pick_option("Company careers page", ["Job Board", "TD Careers Website", "Referral"]) == "TD Careers Website"
