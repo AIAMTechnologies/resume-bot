@@ -59,7 +59,9 @@ RULES: list[tuple[str, str]] = [
     # Workday "Languages" section: one row for English, fluent in everything.
     # Availability grids (TD and other banks): full-time permanent or temporary = yes, part-time / casual = no.
     (r"^full[- ]?time\b.*(permanent|temporary|contract|term)|^full[- ]?time$|available for full[- ]?time", "__yes"),
-    (r"^part[- ]?time\b|^casual\b|^seasonal\b", "__no"),
+    (r"^part[- ]?time\b|^casual\b|^seasonal\b|^campus\b|intern/co-op", "__no"),
+    (r"^temporary$|^contract$|^term( position)?$|^fixed[- ]term$", "__yes"),
+    (r"weekly hours|hours per week|hours a week", "__hours"),
     (r"today.s date|date signed|signature date|^date$|date of (signature|submission)", "__today"),
     (r"fluent in this language", "__yes"),
     (r"(overall|reading|speaking|writing|comprehension)\s*(proficiency)?$|proficiency", "__fluent"),
@@ -142,6 +144,8 @@ def _special(key: str, question: str, job_location: str) -> str:
         return "Yes"
     if key == "__no":
         return "No"
+    if key == "__hours":
+        return "37.5"
     if key == "__today":
         from datetime import date
         return date.today().strftime("%m/%d/%Y")

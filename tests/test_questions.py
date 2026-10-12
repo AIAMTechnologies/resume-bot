@@ -268,3 +268,9 @@ def test_availability_grid_answers():
     assert from_rules(Field("Full-Time: Temporary", "radio", ["Yes", "No"], True), job_location="Toronto, ON") == "Yes"
     assert from_rules(Field("Full-Time: Permanent", "radio", ["Yes", "No"], True), job_location="Toronto, ON") == "Yes"
     assert from_rules(Field("Part-Time: Permanent", "radio", ["Yes", "No"], True), job_location="Toronto, ON") == "No"
+
+
+def test_employment_preference_checkboxes_and_hours():
+    assert from_rules(Field("Temporary", "checkbox", ["Yes", "No"]), job_location="Toronto, ON") == "Yes"
+    assert from_rules(Field("Campus Program (Intern/Co-op, Analyst/Associate, etc.)", "checkbox", ["Yes", "No"]), job_location="Toronto, ON") == "No"
+    assert from_rules(Field("Please indicate your expected number of weekly hours:", "text"), job_location="Toronto, ON") == "37.5"

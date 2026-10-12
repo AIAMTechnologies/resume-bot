@@ -295,7 +295,14 @@ class Workday(_BoardSource):
         """Workday's own widgets, which the generic filler can't drive: searchable prompts (type → pick from the list)
         and listbox buttons (click → pick). Fills empty required ones (or only the flagged ones). Returns labels fixed."""
         js = """(onlyErrors) => [...document.querySelectorAll('[data-automation-id^="formField-"]')].map((f, i) => {
-            const label = ((f.querySelector('label') || {}).innerText || '').replace(/\\*/g, '').trim();
+            const clean = t => (t || '').replace(/\\*/g, ' ').replace(/\\bSelect One\\b/g, ' ').replace(/Error:.*$/s, ' ').replace(/\\s+/g, ' ').trim();
+            let label = clean((f.querySelector('label') || {}).innerText);
+            if (!label) {  // questionnaire items: the question text sits in the container, above the control
+                const ctl = f.querySelector('button[aria-haspopup="listbox"], input, textarea');
+                let t = f.innerText || '';
+                if (ctl && ctl.innerText) t = t.replace(ctl.innerText, ' ');
+                label = clean(t).slice(0, 220);
+            }
             const required = !!f.querySelector('[aria-required="true"], [required]') || /\\*/.test((f.querySelector('label')||{}).innerText||'');
             const err = !!f.querySelector('[data-automation-id="errorMessage"], [aria-invalid="true"]');
             const prompt = f.querySelector('input[data-uxi-widget-type="selectinput"], input[placeholder="Search"], [data-automation-id="multiselectInputContainer"] input, input[aria-haspopup]');
