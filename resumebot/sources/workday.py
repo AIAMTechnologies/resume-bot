@@ -271,7 +271,8 @@ class Workday(_BoardSource):
             texts = await ctx.page.locator(A["error"]).all_inner_texts()
         except Exception:  # noqa: BLE001
             texts = []
-        found = [t.strip() for t in texts if t.strip()]
+        # [role=alert] also announces good news ("…successfully uploaded"); only real errors count.
+        found = [t.strip() for t in texts if t.strip() and not re.search(r"success|uploaded|saved|complete", t, re.I)]
         text = await self._page_text(ctx)
         if re.search(r"\bErrors? Found\b", text, re.I):
             found += [m.strip() for m in re.findall(r"^\s*(?:\d+\.\s*)?Error\s*[-:–]\s*(.+)$", text, re.M | re.I)]
