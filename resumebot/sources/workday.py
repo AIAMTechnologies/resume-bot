@@ -355,7 +355,7 @@ class Workday(_BoardSource):
                     fixed.append(label)
                     continue
                 if wdg["kind"] == "radio":
-                    answer = await ctx.answer(Field(label, "radio", wdg.get("options") or [], True))
+                    answer = await self._answer_for(ctx, label, wdg.get("options") or [])
                     pick = pick_option(answer, wdg.get("options") or []) if answer else None
                     if pick:
                         await ctx.human.click(box.locator("label").filter(has_text=re.compile("^" + re.escape(pick) + "$")).first)
@@ -407,7 +407,7 @@ class Workday(_BoardSource):
                 if not options:
                     await ctx.page.keyboard.press("Escape")
                     continue
-                answer = await ctx.answer(Field(label, "select", options, True))
+                answer = await self._answer_for(ctx, label, options)
                 pick = pick_option(answer, options) if answer else None
                 if pick is None and len(options) == 1:
                     pick = options[0]
@@ -449,6 +449,19 @@ class Workday(_BoardSource):
         except Exception:  # noqa: BLE001
             fields = 0
         return f"{active or ctx.page.url.rstrip('/').rsplit('/', 1)[-1]}|{fields}"
+
+    async def _answer_for(self, ctx: ApplyContext, label: str, options: list[str]) -> str:
+        """An answer for a Workday list: first against the options, then the raw rule answer (so "Mobile" can be
+        matched to "Mobile Phone" by pick_option). A question nobody can answer comes back empty, not raised."""
+        from ..engine.questions import NeedsHuman
+        for opts in (options, None):
+            try:
+                value = await ctx.answer(Field(label, "select" if opts else "text", opts, True))
+            except NeedsHuman:
+                value = ""
+            if value:
+                return value
+        return ""
 
     async def _reserve_widgets(self, ctx: ApplyContext) -> None:
         """Mark Workday's search prompts, listbox buttons and the phone input as handled, so the generic filler
