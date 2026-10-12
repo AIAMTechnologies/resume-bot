@@ -236,3 +236,10 @@ def test_workday_phone_code_and_extension_rules():
     assert from_rules(Field("Country Phone Code", "select", ["Canada (+1)", "United States of America (+1)"]), job_location="Toronto, ON") == "Canada (+1)"
     assert from_rules(Field("Phone Extension", "text"), job_location="Toronto, ON") in ("", None)
     assert from_rules(Field("Phone Device Type", "select", ["Mobile", "Landline"]), job_location="Toronto, ON") == "Mobile"
+
+
+async def test_phone_extension_stays_blank_even_when_required():
+    from resumebot.engine.questions import Answerer
+    ans = Answerer("Security Manager", "TD", "desc", "Toronto, ON", source="workday")
+    assert await ans(Field("Phone Extension", "text", None, True)) == ""
+    assert ans.log["Phone Extension"]["origin"] == "left blank (rule)"

@@ -383,6 +383,8 @@ def from_rules(f: Field, job_location: str = "") -> str | None:
                 if not authorized or not needs or not f.options:
                     return None
                 return eligibility_option(f.options, authorized.lower().startswith("y"), needs.lower().startswith("y"))
+            if key == "__blank":
+                return ""  # a deliberate blank (phone extension): answered, not unanswered
             val = _special(key, f.label, job_location) if key.startswith("__") else _a(key)
             val = _clean_url(val)
             if val and f.options and ", " in val:  # several answers (e.g. languages): match each to an option
@@ -555,6 +557,9 @@ class Answerer:
         if val:
             self.log[f.label] = {"answer": val, "origin": "config"}
             return val
+        if val == "":  # a rule says this field stays blank even when the form marks it required
+            self.log[f.label] = {"answer": "", "origin": "left blank (rule)"}
+            return ""
         if f.options and WORK_RIGHTS_RE.search(f.label):
             if not f.required:
                 self.log[f.label] = {"answer": "", "origin": "skipped optional (work-rights wording unclear)"}
