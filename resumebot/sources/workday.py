@@ -381,8 +381,14 @@ class Workday(_BoardSource):
                 opts_loc = ctx.page.locator('[data-automation-id="promptOption"], [data-automation-id="promptLeafNode"], [role="option"]')
                 guess = ""
                 if wdg["kind"] == "listbox":
-                    await ctx.human.click(box.locator('button[aria-haspopup="listbox"]').first)
+                    btn = box.locator('button[aria-haspopup="listbox"]').first
+                    await btn.scroll_into_view_if_needed()
+                    await btn.click()
                     await ctx.human.pause(1.5, 2.5)
+                    controls = await btn.get_attribute("aria-controls")
+                    opts_loc = ctx.page.locator(
+                        (f'#{controls} [role="option"], #{controls} li, ' if controls else '')
+                        + '[role="listbox"] [role="option"], [data-automation-id="selectOption"], [data-automation-id="promptOption"], [data-automation-label]')
                 else:
                     # Workday multiselect: typing filters nothing until Enter runs the search; search by the answer's
                     # most specific word first ("careers"), then the whole answer, then open the full prompt tree.
@@ -469,7 +475,7 @@ class Workday(_BoardSource):
         try:
             await ctx.page.evaluate("""() => document.querySelectorAll(
                 'input[data-uxi-widget-type="selectinput"], [data-automation-id="multiselectInputContainer"] input, '
-                + 'button[aria-haspopup="listbox"], input[name="phoneNumber"], input[id^="phoneNumber"]'
+                + 'input[name="phoneNumber"], input[id^="phoneNumber"]'
             ).forEach(el => el.setAttribute('data-rb-done', '1'))""")
         except Exception:  # noqa: BLE001
             pass
