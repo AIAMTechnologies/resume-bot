@@ -411,6 +411,17 @@ class Workday(_BoardSource):
                             await ctx.human.pause(1.5, 2.5)
                 options = [o.strip() for o in await opts_loc.all_inner_texts() if o.strip()]
                 if not options:
+                    # Diagnose once: what popup did the click open? (listbox options live in a portal)
+                    try:
+                        probe = await ctx.page.evaluate("""() => {
+                            const lb = document.querySelector('[role="listbox"], [data-automation-id="selectOptions"], [data-automation-id="promptOptions"], ul[role="menu"]');
+                            const counts = {listbox: document.querySelectorAll('[role="listbox"]').length, option: document.querySelectorAll('[role="option"]').length,
+                                            li: document.querySelectorAll('li').length, active: (document.activeElement||{}).tagName};
+                            return JSON.stringify(counts) + ' | ' + (lb ? lb.outerHTML.replace(/ class="[^"]*"/g,'').slice(0, 900) : 'no listbox element');
+                        }""")
+                    except Exception as error:  # noqa: BLE001
+                        probe = f"probe failed: {error}"
+                    self._trace(ctx, f"no options for '{label}': {probe}", always=True)
                     await ctx.page.keyboard.press("Escape")
                     continue
                 answer = await self._answer_for(ctx, label, options)
