@@ -166,6 +166,22 @@ that could reach it with every Yes is held up to `ats.hold_hours` (48) — `next
 until the questions are answered or the hold expires, then it applies at the best truthful score. A draft that can't
 reach `ats.min_potential_score` (80) even then goes to review as a weaker fit.
 
+## Workday applier — first live submission 2026-10-12 18:16 (TD, Senior Manager Governance & Control, ATS 90)
+What it took (all in `sources/workday.py` + `engine/questions.py`, see `git log`): detect the account form after the
+SPA renders; wait out the post-sign-in spinner; sign in after account creation; email verification → 🔐; resume a
+saved draft (reopening /apply lands inside the step form); keep the generic filler off Workday widgets and the phone
+(`data-rb-done`); drive multiselect prompts (type, Enter, pick the leaf, verify the pill), listbox buttons (exact →
+prefix → fuzzy → word-overlap pick), date spinbuttons, radios/text that a prompt re-render wipes; phone = 10 national
+digits into `input[name=phoneNumber]` only (`id^=phoneNumber` also matches the country-code search box); detect
+errors by the "Errors Found" banner / `inputAlert` markers, ignore success alerts; identify a step by the active
+progress label (+ field count) — the page header is identical on every step; Playwright `fill`/`click` for the phone
+and Save and Continue (the sticky footer defeats mouse-coordinate clicks); questionnaire listboxes carry their question
+in the container, not a `<label>`; a step that doesn't advance asks (NeedsInput) instead of looping. Rules added:
+country phone code, device type, extension blank, language rows, availability grid, weekly hours (whole number),
+insurance licence, today's date, applicant name. TD's screening answers (18+, diploma, entitled to work in Canada,
+resides in Canada, no relatives at TD, no recent EY, no PEP) are remembered. Trace lines `[wd] …` and
+`data/debug/workday_<job>_<ts>.html` dumps show the form state whenever it stops.
+
 ## Workday (2026-10-06, phase 1 = discovery)
 Ammar's pick for "a lever that moves outcomes": the $130k+ Canadian manager roles live on Workday (banks, insurers,
 pensions, Big 4), not on Greenhouse/Lever. `sources/workday.py` now discovers through Workday's public JSON API

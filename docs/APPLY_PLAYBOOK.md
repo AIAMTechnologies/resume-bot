@@ -212,3 +212,6 @@ unknown state" and the screenshot shows the Security code boxes.
   FCC, Beneva, Foresters, BlackBerry, CAE, TC Energy, Colliers, EllisDon, Finastra, Canada Goose, RBI, Ontario Health,
   OSFI, TELUS Health, …). Not on Workday: Scotiabank, Rogers, TELUS, Deloitte, EY (SuccessFactors), KPMG (iCIMS),
   National Bank (Avature), Bell/Air Canada/OpenText (Phenom).
+- 2026-10-12: bot found dead twice (died with the Claude session it was started from) → now started detached
+  (`scripts/safe_restart.sh`, pid in `data/bot.pid`). First end-to-end Workday submission (TD) after ~15 iterations;
+  the lessons are in HANDOFF "Workday applier". Open mode tailoring back on (Ammar).
