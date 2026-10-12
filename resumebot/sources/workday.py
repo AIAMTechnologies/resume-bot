@@ -417,6 +417,25 @@ class Workday(_BoardSource):
             fields = 0
         return f"{active or ctx.page.url.rstrip('/').rsplit('/', 1)[-1]}|{fields}"
 
+    def _trace(self, ctx: ApplyContext, msg: str) -> None:
+        db.log(f"[wd] {msg}"[:300], source=self.name, kind="apply", job_id=ctx.job.id)
+
+    async def _form_state(self, ctx: ApplyContext) -> str:
+        """label → current value for every form field on the page (prompt pills, inputs, radios)."""
+        js = """() => [...document.querySelectorAll('[data-automation-id^="formField-"]')].map(f => {
+            const label = ((f.querySelector('label')||{}).innerText||'').replace(/\\*/g,'').trim().slice(0,40);
+            const pills = [...f.querySelectorAll('[data-automation-id="selectedItem"], [data-automation-id^="selectedItem"]')].map(p => p.innerText.trim()).join('/');
+            const btn = f.querySelector('button[aria-haspopup="listbox"]');
+            const inp = f.querySelector('input:not([type="radio"]):not([type="checkbox"]), textarea');
+            const radio = [...f.querySelectorAll('input[type="radio"]')].find(r => r.checked || r.getAttribute('aria-checked') === 'true');
+            const v = pills || (btn ? btn.innerText.trim() : '') || (inp ? inp.value : '') || (radio ? (f.querySelector('label[for="'+radio.id+'"]')||{}).innerText : '');
+            return label + '=' + String(v||'').slice(0,30);
+        }).join(' | ')"""
+        try:
+            return await ctx.page.evaluate(js)
+        except Exception as error:  # noqa: BLE001
+            return f"(state failed: {error})"
+
     async def _dump_fields(self, ctx: ApplyContext, labels: list[str]) -> str:
         """Debug aid: save the flagged form containers' markup (attributes only, no values) to data/debug/."""
         from ..config import DATA_DIR
@@ -602,22 +621,28 @@ class Workday(_BoardSource):
                 answers_log.update(await fill_form(ctx, "main"))
             except NeedsInput:
                 raise
+            self._trace(ctx, "after fill_form: " + await self._form_state(ctx))
             widgets_done = await self._fix_widgets(ctx, only_errors=False)
             for label in widgets_done:
                 answers_log[label] = "(selected from Workday list)"
             if widgets_done:
+                self._trace(ctx, f"widgets {widgets_done}: " + await self._form_state(ctx))
                 try:  # a prompt selection re-renders the form and can clear radios/text filled before it
                     answers_log.update(await fill_form(ctx, "main"))
                 except NeedsInput:
                     raise
+                self._trace(ctx, "after re-fill: " + await self._form_state(ctx))
             phone = ctx.page.locator('input[name="phoneNumber"], input[id^="phoneNumber"], input[data-automation-id="phone-number"]')
             if await phone.count():
                 raw = re.sub(r"\D", "", (answers().get("contact", {}) or {}).get("phone", ""))
                 national = raw[-10:] if len(raw) >= 10 else raw
-                if national and (await phone.first.input_value() or "").strip() != national:
+                before = (await phone.first.input_value() or "").strip()
+                if national and before != national:
                     await ctx.human.type(phone.first, national, typos=False)
                     await ctx.page.keyboard.press("Tab")
+                    await ctx.human.pause(0.5, 1)
                     answers_log["Phone Number"] = national
+                    self._trace(ctx, f"phone: '{before}' → '{await phone.first.input_value()}' (wanted {national})")
             is_review = bool(re.search(r"\breview\b", text[:400], re.I)) and await page_has_text(ctx, r"^submit$|submit application", timeout=1)
             if is_review:
                 if ctx.dry_run:
@@ -629,6 +654,8 @@ class Workday(_BoardSource):
                 await ctx.human.pause(3, 6)
             heading = await self._step_signature(ctx, text)
             if heading == last_heading:
+                self._trace(ctx, "did not advance; state: " + await self._form_state(ctx))
+                await self._dump_fields(ctx, [])
                 flagged = await self._error_fields(ctx) or ["this step did not advance after Save and Continue"]
                 raise NeedsInput([(f"{ctx.job.company} Workday form — {lbl}", "", []) for lbl in flagged])
             last_heading = heading
@@ -654,7 +681,8 @@ class Workday(_BoardSource):
                     errors = await self._errors(ctx)
                 if errors:
                     flagged = await self._error_fields(ctx) or [e[:80] for e in errors[:4]]
-                    dump = await self._dump_fields(ctx, flagged)
+                    self._trace(ctx, "still flagged; state: " + await self._form_state(ctx))
+                    dump = await self._dump_fields(ctx, [])
                     db.log(f"Workday fields still flagged ({'; '.join(flagged)[:120]}); markup saved to {dump}",
                            level="warning", source=self.name, kind="apply", job_id=ctx.job.id)
                     raise NeedsInput([(f"{ctx.job.company} Workday form — {lbl}", "", []) for lbl in flagged])
