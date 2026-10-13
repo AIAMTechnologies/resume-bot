@@ -183,6 +183,13 @@ reach `ats.min_potential_score` (80) even then goes to review as a weaker fit.
   upload resume → token → post jobId + contact + consent; see https://careers.gttit.com/ai.txt). Pacing block
   `gtt` (auto, 6/day). First discovery 2026-10-13 10:21: 8 wanted titles, 32 Canadian contracts in the feed.
   LinkedIn also runs three `f_JT=C` searches per pass from `targets.contract_titles` (rate-limited until Oct 14 09:20).
+- Five more feeds (commit c3dc6ae, all in `sources/agencies.py`, each with a pacing block): **Raise** (raise.jobs,
+  WordPress REST, rate parsed from the text; account-less form behind Cloudflare Turnstile → 🔐 hand-off if it asks),
+  **Randstad** (server-rendered search + detail page, structured hourly rates), **Hays** (anonymous API token, contracts
+  and permanent, recruiter email in the text), **Robert Half** (jobSearchServlet, Temp roles hourly), **Procom** (portal
+  cards + JSON-LD; US postings dropped). Randstad/Hays/Robert Half/Procom need an account or CAPTCHA to apply, so they
+  raise ManualRequired → a prepared card (tailored resume + the actual posting + the rate) that Ammar submits.
+  First smoke test 2026-10-13: Raise 146, Randstad 205, Hays 52, Robert Half 52, Procom 55 postings (before the title filter).
 - Agency forms: rate questions in all spellings → `logistics.desired_hourly_contract_cad` (100); "incorporated?" →
   Yes; engagement type → `logistics.contract_engagement` (incorporated via Q4GEMS, open to T4).
 - Research 2026-10-13 (`docs/CONTRACT_POSTINGS_2026-10-13.md`): 19 live postings with quoted rates. The same TD

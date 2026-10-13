@@ -88,7 +88,16 @@ Biggest time sinks, in order: AI tailoring (~1–3 min) > unknown questions goin
   One application per candidate per job (their rule); 429 carries Retry-After → the job fails and is retried later.
 - The posting text starts with "Term:" and "Pay rate:" lines so the scorer and the resume see the contract terms.
 
-### Workday / Taleo / iCIMS / SuccessFactors
+### Raise (`raise.jobs/careers/<id-slug>/apply/`, contract track)
+- Matador form: name, email, phone, resume file, privacy checkbox, hidden honeypot `job-seeker` (left empty), Turnstile.
+  The bot fills and submits; if Turnstile wants a human the tab is handed to you (🔐, 20 min) — never solved by the bot.
+
+### Randstad / Hays / Robert Half / Procom (cards)
+- Feeds are public, applications are not (portal account or reCAPTCHA). Each posting arrives as a prepared card with the
+  tailored resume, the quoted rate and the agency's actual posting link; submit it there. Hays cards carry the
+  recruiter's email — a direct note with the resume attached works as well as the portal.
+
+
 - Need an account → ManualRequired (you apply). Not automated.
 
 ## Questions that park jobs (answer once → saved forever)
