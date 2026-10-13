@@ -68,7 +68,7 @@ RULES: list[tuple[str, str]] = [
     (r"^not applicable$|^none of the above$|^none of these$", "__yes"),  # the "none applies" box in a required checkbox group
     (r"today.s date|date signed|signature date|^date$|date of (signature|submission)", "__today"),
     (r"fluent in this language", "__yes"),
-    (r"(overall|reading|speaking|writing|comprehension)\s*(proficiency)?$|proficiency", "__fluent"),
+    (r"(overall|reading|speaking|writing|spoken|written|oral|comprehension)\s*(proficiency)?$|proficiency", "__fluent"),
     (r"^language$|^languages?\b|which language", "__language"),
     (r"country (phone|dialing|calling) code|phone (country|dialing) code|country code", "__phone_country"),
     (r"phone (device )?type|device type", "__phone_type"),

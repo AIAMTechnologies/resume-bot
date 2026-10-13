@@ -482,7 +482,10 @@ class Workday(_BoardSource):
                         if await icon.count():
                             await ctx.human.click(icon.first)
                             await ctx.human.pause(1.5, 2.5)
-                options = [o.strip() for o in await opts_loc.all_inner_texts() if o.strip()]
+                # Only what is on screen: [data-automation-label] also matches selected-skill pills elsewhere on the
+                # page (Manulife 2026-10-13: the language 'Written' list read as 'Disaster Recovery (DR)', 'Audit', ...).
+                opts_loc = opts_loc.filter(visible=True)
+                options = list(dict.fromkeys(o.strip() for o in await opts_loc.all_inner_texts() if o.strip()))
                 if not options:
                     # Diagnose once: what popup did the click open? (listbox options live in a portal)
                     try:
