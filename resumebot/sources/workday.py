@@ -791,8 +791,8 @@ class Workday(_BoardSource):
         last_heading = ""
         for page_no in range(MAX_PAGES):
             await guards.check_page(ctx.page)
-            for _ in range(15):  # spinner between steps
-                if await ctx.page.locator(f'{A["file"]}, {A["next"]}, [data-automation-id^="formField"], {A["email"]}').count() \
+            for _ in range(20):  # spinner between steps: wait for real content (fields / upload / sign-in), not just the progress bar
+                if await ctx.page.locator(f'{A["file"]}, [data-automation-id^="formField"], {A["email"]}').count() \
                         or await page_has_text(ctx, SUCCESS_RE + "|" + VERIFY_RE, timeout=0.5):
                     break
                 await ctx.human.pause(1.5, 2.5)
@@ -830,8 +830,10 @@ class Workday(_BoardSource):
             last_heading = heading
             db.log(f"Workday step {page_no + 1}: {heading}", source=self.name, kind="apply", job_id=ctx.job.id)
             if not await self._next(ctx):
-                return ApplyResult(False, f"stopped at step {page_no + 1}: no Save and Continue / Next button on “{heading[:80]}” ({ctx.page.url[-60:]})",
-                                   extra={"answers": answers_log})
+                await ctx.human.pause(8, 12)  # a slow step render: one more look before giving up
+                if not await self._next(ctx):
+                    return ApplyResult(False, f"stopped at step {page_no + 1}: no Save and Continue / Next button on “{heading[:80]}” ({ctx.page.url[-60:]})",
+                                       extra={"answers": answers_log})
             await ctx.human.pause(2, 4)
             for _ in range(8):  # give Workday time to validate or move to the next step
                 if await self._errors(ctx) or await self._step_signature(ctx, "") != heading \
