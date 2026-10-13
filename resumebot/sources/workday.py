@@ -355,8 +355,10 @@ class Workday(_BoardSource):
         }).filter(Boolean)"""
         try:
             widgets = await ctx.page.evaluate(js, only_errors)
-        except Exception:  # noqa: BLE001
+        except Exception as error:  # noqa: BLE001
+            self._trace(ctx, f"widget scan failed: {error}"[:200], always=True)
             return []
+        self._trace(ctx, f"widgets({'errors' if only_errors else 'all'}): " + ", ".join(f"{w.get('kind')}:{(w.get('label') or '')[:25]}" for w in widgets), always=True)
         fixed: list[str] = []
         for wdg in widgets:
             box = ctx.page.locator(f'[data-rb-widget="{wdg["i"]}"]').first
@@ -537,6 +539,33 @@ class Workday(_BoardSource):
                 if org and (org == key or key in org or org in key):
                     return it
         return None
+
+    async def _fill_textareas(self, ctx: ApplyContext, answers_log: dict[str, str]) -> None:
+        """Questionnaire text areas: no <label>, the question is the container text, required shown by '*'."""
+        try:
+            boxes = await ctx.page.evaluate("""() => [...document.querySelectorAll('[data-automation-id^="formField-"]')]
+                .map((f, i) => ({i, f})).filter(x => x.f.querySelector('textarea') && !x.f.querySelector('label'))
+                .map(x => { const ta = x.f.querySelector('textarea'); x.f.setAttribute('data-rb-ta', String(x.i));
+                            return {i: x.i, label: (x.f.innerText || '').replace(/\\*/g, ' ').replace(/Error:.*$/s, ' ').replace(/\\s+/g, ' ').trim().slice(0, 220),
+                                    required: /\\*/.test(x.f.innerText || '') || ta.getAttribute('aria-required') === 'true', empty: !(ta.value || '').trim()}; })""")
+        except Exception as error:  # noqa: BLE001
+            self._trace(ctx, f"textarea scan failed: {error}"[:200], always=True)
+            return
+        for bx in boxes or []:
+            if not (bx.get("required") and bx.get("empty") and bx.get("label")):
+                continue
+            try:
+                value = await ctx.answer(Field(bx["label"], "textarea", None, True))
+            except Exception as error:  # noqa: BLE001
+                self._trace(ctx, f"textarea '{bx['label'][:40]}': no answer ({type(error).__name__})", always=True)
+                continue
+            self._trace(ctx, f"textarea '{bx['label'][:40]}': value={value[:40]!r}", always=True)
+            if value:
+                ta = ctx.page.locator(f'[data-rb-ta="{bx["i"]}"] textarea').first
+                await ta.scroll_into_view_if_needed()
+                await ta.fill(value)
+                await ta.press("Tab")
+                answers_log[bx["label"][:80]] = value[:120]
 
     async def _fix_experience_rows(self, ctx: ApplyContext, answers_log: dict[str, str]) -> None:
         """Work-history rows: the Company box must hold the employer from the profile, never the target company."""
@@ -822,6 +851,7 @@ class Workday(_BoardSource):
         answers_log.update(await fill_form(ctx, "main"))
         self._trace(ctx, "after fill_form: " + await self._form_state(ctx))
         await self._fix_experience_rows(ctx, answers_log)
+        await self._fill_textareas(ctx, answers_log)
         widgets_done = await self._fix_widgets(ctx, only_errors=False)
         for label in widgets_done:
             answers_log[label] = "(selected from Workday list)"
