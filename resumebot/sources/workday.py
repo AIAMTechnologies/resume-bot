@@ -540,19 +540,24 @@ class Workday(_BoardSource):
                     return it
         return None
 
-    async def _fill_textareas(self, ctx: ApplyContext, answers_log: dict[str, str]) -> None:
-        """Questionnaire text areas: no <label>, the question is the container text, required shown by '*'."""
+    async def _fill_textareas(self, ctx: ApplyContext, answers_log: dict[str, str], force: bool = False) -> None:
+        """Questionnaire text areas: the question is the container text (there may be no <label>). Fills required
+        empty ones; with force=True (after Workday flagged the page) every empty or flagged one."""
         try:
             boxes = await ctx.page.evaluate("""() => [...document.querySelectorAll('[data-automation-id^="formField-"]')]
-                .map((f, i) => ({i, f})).filter(x => x.f.querySelector('textarea') && !x.f.querySelector('label'))
+                .map((f, i) => ({i, f})).filter(x => x.f.querySelector('textarea'))
                 .map(x => { const ta = x.f.querySelector('textarea'); x.f.setAttribute('data-rb-ta', String(x.i));
-                            return {i: x.i, label: (x.f.innerText || '').replace(/\\*/g, ' ').replace(/Error:.*$/s, ' ').replace(/\\s+/g, ' ').trim().slice(0, 220),
-                                    required: /\\*/.test(x.f.innerText || '') || ta.getAttribute('aria-required') === 'true', empty: !(ta.value || '').trim()}; })""")
+                            const lab = x.f.querySelector('label');
+                            return {i: x.i, label: ((lab && lab.innerText) || x.f.innerText || '').replace(/\\*/g, ' ').replace(/Error:.*$/s, ' ').replace(/\\s+/g, ' ').trim().slice(0, 220),
+                                    required: /\\*/.test(x.f.innerText || '') || ta.getAttribute('aria-required') === 'true', empty: !(ta.value || '').trim(),
+                                    err: !!x.f.querySelector('[data-automation-id="inputAlert"], [data-automation-id="errorMessage"], [aria-invalid="true"]')}; })""")
         except Exception as error:  # noqa: BLE001
             self._trace(ctx, f"textarea scan failed: {error}"[:200], always=True)
             return
+        self._trace(ctx, f"textareas({'force' if force else 'all'}): " + ", ".join(f"{b['label'][:25]}|req={b['required']}|empty={b['empty']}|err={b['err']}" for b in boxes or []), always=True)
         for bx in boxes or []:
-            if not (bx.get("required") and bx.get("empty") and bx.get("label")):
+            wanted = (bx.get("empty") and (bx.get("required") or bx.get("err"))) if force else (bx.get("required") and bx.get("empty"))
+            if not (wanted and bx.get("label")):
                 continue
             try:
                 value = await ctx.answer(Field(bx["label"], "textarea", None, True))
@@ -976,6 +981,7 @@ class Workday(_BoardSource):
             errors = await self._errors(ctx)
             if errors:
                 # Workday flagged fields: fix its own widgets once, press again; still flagged → ask Ammar, don't loop.
+                await self._fill_textareas(ctx, answers_log, force=True)
                 fixed = await self._fix_widgets(ctx, only_errors=True)
                 for label in fixed:
                     answers_log[label] = "(selected from Workday list)"
