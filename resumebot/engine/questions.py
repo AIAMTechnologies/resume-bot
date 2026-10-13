@@ -102,7 +102,10 @@ RULES: list[tuple[str, str]] = [
     (r"relocat", "work_authorization.willing_to_relocate"),
     (r"notice period", "logistics.notice_period"),
     (r"(earliest|when can you|available to) start|start date|availability", "logistics.earliest_start"),
-    (r"hourly rate", "logistics.desired_hourly_contract_cad"),
+    # Agency / contract forms (2026-10-13): rate questions come in many spellings; engagement type is in answers.yaml.
+    (r"hourly rate|(expected|desired|target|bill|pay|contract|all.?in|all.?inclusive) rate|rate (expectation|per hour|/ ?hr)|\brate\b.{0,30}\b(inc|incorporated|t4)\b", "logistics.desired_hourly_contract_cad"),
+    (r"are you (currently )?incorporated|do you have (a|an) (corporation|incorporated|business number|hst)|incorporated\?$", "__yes"),
+    (r"incorporated|\binc\b.{0,20}\bt4\b|\bt4\b.{0,20}\binc\b|sole proprietor|engagement type|contractor type|employment (type )?preference|(contract|work) as an? (independent|incorporated)|business number|\bhst\b", "logistics.contract_engagement"),
     (r"salary|compensation|pay expectation", "__salary"),
     (r"years of (professional |total )?experience$|total years", "logistics.years_experience_total"),
     (r"highest (level of )?education|degree", "logistics.highest_education"),
