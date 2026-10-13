@@ -82,6 +82,12 @@ Biggest time sinks, in order: AI tailoring (~1–3 min) > unknown questions goin
 ### LinkedIn
 - **Assist mode only.** Never signs in (BLOCKED_HOSTS). Produces cards for you to apply manually.
 
+### GTT — staffing agency (`careers.gttit.com`, contract track)
+- No browser form needed: `sources/agencies.py` uploads the tailored PDF to `/api/upload-resume`, then posts
+  `/api/job-applications` (jobId, first/last name, email, phone, consent). No questions, no CAPTCHA, no account.
+  One application per candidate per job (their rule); 429 carries Retry-After → the job fails and is retried later.
+- The posting text starts with "Term:" and "Pay rate:" lines so the scorer and the resume see the contract terms.
+
 ### Workday / Taleo / iCIMS / SuccessFactors
 - Need an account → ManualRequired (you apply). Not automated.
 

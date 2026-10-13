@@ -171,6 +171,31 @@ that could reach it with every Yes is held up to `ats.hold_hours` (48) — `next
 until the questions are answered or the hold expires, then it applies at the best truthful score. A draft that can't
 reach `ats.min_potential_score` (80) even then goes to review as a weaker fit.
 
+## Contract track (added 2026-10-13, Ammar: "find contracts with hourly rates instead of salary")
+- A posting is a **contract** (`engine/matcher.py is_contract`) when the ATS type, the title ("12 month contract",
+  "interim", "fixed-term") or the text (a term + "contract", "contract role", an hourly rate) says so. Contracts:
+  pay floor `targets.contract_min_hourly: 65` CAD/hr (annualised ×2,080 for the posted-pay check), **skip the
+  manager-level title filter** (`contract_level_exempt`), **don't count against the per-company cap** (one agency
+  posts many clients' roles), and the scorer sees `targets.contract_focus` (senior IC / consultant / architect
+  contracts ARE wanted). Canada only; the US automation track is unchanged.
+- Supply comes from **staffing agencies**, not company boards. First adapter: **GTT** (`sources/agencies.py`,
+  careers.gttit.com — JSON feed with payRateMin/Max, full description per job, and a documented application API:
+  upload resume → token → post jobId + contact + consent; see https://careers.gttit.com/ai.txt). Pacing block
+  `gtt` (auto, 6/day). First discovery 2026-10-13 10:21: 8 wanted titles, 32 Canadian contracts in the feed.
+  LinkedIn also runs three `f_JT=C` searches per pass from `targets.contract_titles` (rate-limited until Oct 14 09:20).
+- Agency forms: rate questions in all spellings → `logistics.desired_hourly_contract_cad` (100); "incorporated?" →
+  Yes; engagement type → `logistics.contract_engagement` (incorporated via Q4GEMS, open to T4).
+- Research 2026-10-13 (`docs/CONTRACT_POSTINGS_2026-10-13.md`): 19 live postings with quoted rates. The same TD
+  requisitions appear through GTT and Randstad; CIBC's through GTT and Experis — apply to one copy only. Rates are
+  shown publicly by Randstad.ca, GTT, Source Code (careers-page.com / Manatal), Procom's portal (some), Robert Half
+  temp roles; hidden by Hays, S.i. Systems, TEKsystems, Akkodis, Apex, Raise, Altis, Tundra, Teema, Ignite.
+- Scorer behaviour on the first batch: TD Security Specialist V ($90–108/hr) → 55 (review card: "adjacent, GRC
+  issue-management"); CIBC IAM Consultant → 40 (lists CyberArk/ForgeRock as required); Regina BA/PM Cyber ($75–140/hr)
+  → 62, applied through the API. The scorer treats "required" vendor tools literally; that is the lever if contract
+  volume is too low (lower `auto_apply_score` for contracts, or answer the gap digest for those tools).
+- **Dashboard off the home network**: ngrok tunnel (`data/ngrok.pid`, URL in `http://127.0.0.1:4040/api/tunnels`),
+  password gate as before. Dies with a reboot; Tailscale (installed, logged out) would be permanent.
+
 ## Workday applier — first live submission 2026-10-12 18:16 (TD, Senior Manager Governance & Control, ATS 90)
 What it took (all in `sources/workday.py` + `engine/questions.py`, see `git log`): detect the account form after the
 SPA renders; wait out the post-sign-in spinner; sign in after account creation; email verification → 🔐; resume a
