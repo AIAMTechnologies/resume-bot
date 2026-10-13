@@ -289,7 +289,7 @@ class Workday(_BoardSource):
         labels: list[str] = []
         try:
             labels = await ctx.page.evaluate("""() => [...document.querySelectorAll('[data-automation-id^="formField-"]')]
-                .filter(f => f.querySelector('[data-automation-id="errorMessage"], [aria-invalid="true"]'))
+                .filter(f => f.querySelector('[data-automation-id="errorMessage"], [data-automation-id="inputAlert"], [aria-invalid="true"]'))
                 .map(f => (f.querySelector('label') || {}).innerText || f.getAttribute('data-automation-id')).map(t => t.replace(/\\*/g,'').trim())""")
         except Exception:  # noqa: BLE001
             pass
@@ -310,7 +310,7 @@ class Workday(_BoardSource):
                 label = clean(t).slice(0, 220);
             }
             const required = !!f.querySelector('[aria-required="true"], [required]') || /\\*/.test((f.querySelector('label')||{}).innerText||'');
-            const err = !!f.querySelector('[data-automation-id="errorMessage"], [aria-invalid="true"]');
+            const err = !!f.querySelector('[data-automation-id="errorMessage"], [data-automation-id="inputAlert"], [aria-invalid="true"]');
             const prompt = f.querySelector('input[data-uxi-widget-type="selectinput"], input[placeholder="Search"], [data-automation-id="multiselectInputContainer"] input, input[aria-haspopup]');
             const listbox = f.querySelector('button[aria-haspopup="listbox"]');
             const dateY = f.querySelector('[data-automation-id="dateSectionYear-input"]');
