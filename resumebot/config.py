@@ -100,6 +100,14 @@ class Targets(BaseModel):
     us_track_title_regex: str = ""  # titles matching this may be US-located (TN engineer track) even when the US isn't a target country
     min_salary_cad: int | None = None   # legacy name
     min_salary: int | None = None       # skip jobs whose posted pay range tops out below this
+    # Contract track (Ammar 2026-10-13): hourly-rate contracts, mostly posted by staffing agencies. A contract
+    # posting (engine/matcher.py is_contract) uses contract_min_hourly as its pay floor instead of min_salary,
+    # skips the level filter when contract_level_exempt is on (the rate is the bar, not the title), is exempt from
+    # the per-company cap (one agency posts many clients' roles), and the scorer reads contract_focus for it.
+    contract_min_hourly: int | None = None
+    contract_level_exempt: bool = False
+    contract_focus: str = ""
+    contract_titles: list[str] = Field(default_factory=list)  # extra search terms used only with a contract filter
 
 
 class Matching(BaseModel):

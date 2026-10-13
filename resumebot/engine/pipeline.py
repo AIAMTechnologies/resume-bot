@@ -254,7 +254,7 @@ def next_job(source_name: str) -> Job | None:
             ok, why = matcher.salary_ok(job)
         if ok and matcher.norm(job.company) in {matcher.norm(c) for c in settings().targets.exclude_companies}:
             ok, why = False, "excluded company"
-        if ok and not matcher.level_ok(job.title):
+        if ok and not matcher.level_ok(job.title, contract=matcher.is_contract(job)):
             ok, why = False, "not the level you want now"
         if not ok or any(k.lower() in job.title.lower() for k in settings().targets.exclude_title_keywords):
             job.status, job.status_reason = JobStatus.SKIPPED, f"no longer matches filters: {why if not ok else 'excluded title'}"
@@ -262,7 +262,8 @@ def next_job(source_name: str) -> Job | None:
             db.log(f"Not applying to {job.title} @ {job.company}: {job.status_reason}",
                    source=source_name, kind="apply", job_id=job.id)
             continue
-        if cap and company_recent_count(job.company) >= cap:
+        # Staffing agencies post many clients' roles under one name: contracts don't count against the cap.
+        if cap and not matcher.is_contract(job) and company_recent_count(job.company) >= cap:
             job.status, job.status_reason = JobStatus.SKIPPED, f"company cap ({cap} per 90 days) reached"
             db.save(job)
             db.log(f"Skipped {job.title} @ {job.company}: already applied {cap}x in 90 days",

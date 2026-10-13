@@ -17,6 +17,13 @@ from .geography import is_canada_location, is_us_location
 
 ACTIVE_STATUSES = [JobStatus.QUEUED, JobStatus.APPLYING, JobStatus.APPLIED, JobStatus.REVIEW, JobStatus.MANUAL]
 REMOTE_RE = re.compile(r"\bremote\b|anywhere|work from home|distributed", re.I)
+# Contract postings: the title says so, the ATS type says so, or the text names a term / an hourly rate.
+CONTRACT_TITLE_RE = re.compile(r"\bcontract(?:or|ual)?\b|\binterim\b|\bfixed[- ]term\b|\btemporary\b|\bfreelance\b|\b(?:\d{1,2}|six|twelve|eighteen)[- ]month\b", re.I)
+CONTRACT_TEXT_RE = re.compile(
+    r"\b(?:\d{1,2}|six|twelve|eighteen)[- ](?:month|mo|week)s?\b[^.\n]{0,24}\bcontract|"
+    r"\bcontract\b[^.\n]{0,24}\b(?:role|position|opportunity|term|assignment|basis|engagement|duration|to[- ](?:hire|perm))\b|"
+    r"\b(?:fixed[- ]term|temporary (?:role|position|assignment)|interim|freelance|c2c|corp[- ]to[- ]corp|incorporated (?:contractors?|only)|t4 or inc)\b|"
+    r"(?:/|per)\s*(?:hour|hr)\b|\bhourly rate\b", re.I)
 
 
 def dedupe_key(company: str, title: str) -> str:
@@ -119,17 +126,30 @@ def outreach_candidate(job: Job, why: str = "") -> bool:
     return remote and us_only(job) and (not why or why.startswith(("remote restricted", "location", "remote")))
 
 
+def is_contract(job: Job) -> bool:
+    """An hourly / fixed-term contract rather than a permanent role (Ammar's contract track, 2026-10-13)."""
+    et = (job.employment_type or "").lower()
+    if any(k in et for k in ("contract", "temp", "freelance", "fixed")):
+        return True
+    if CONTRACT_TITLE_RE.search(job.title or ""):
+        return True
+    return bool(CONTRACT_TEXT_RE.search(f"{job.salary or ''}\n{(job.description or '')[:2500]}"))
+
+
 def auto_apply_bar(job: Job) -> int:
     cfg = settings().matching
     return cfg.us_only_auto_apply_score if cfg.us_only_auto_apply_score and us_only(job) else cfg.auto_apply_score
 
 
-def level_ok(title: str) -> bool:
+def level_ok(title: str, contract: bool = False) -> bool:
     """targets.require_title_keywords (e.g. manager, head of): the title must contain one, as whole words —
-    unless it belongs to an exempt track (targets.level_exempt_keywords, e.g. automation/controls engineering)."""
+    unless it belongs to an exempt track (targets.level_exempt_keywords, e.g. automation/controls engineering), or it
+    is a contract and targets.contract_level_exempt is on (the hourly rate is the bar there, not the title)."""
     t = settings().targets
     required = t.require_title_keywords
     if not required:
+        return True
+    if contract and getattr(t, "contract_level_exempt", False):
         return True
     title_n = norm(title)
     if any(re.search(rf"\b{re.escape(norm(k))}\b", title_n) for k in getattr(t, "level_exempt_keywords", []) if norm(k)):
@@ -138,8 +158,12 @@ def level_ok(title: str) -> bool:
 
 
 def salary_floor(job: Job) -> int | None:
-    """The pay floor for this posting: a category override (targets.salary_floors) or the general min_salary."""
+    """The pay floor for this posting: the hourly contract floor (annualised) for contracts, else a category override
+    (targets.salary_floors) or the general min_salary."""
+    from .salary import HOURS_PER_YEAR
     t = settings().targets
+    if getattr(t, "contract_min_hourly", None) and is_contract(job):
+        return int(t.contract_min_hourly * HOURS_PER_YEAR)
     for entry in getattr(t, "salary_floors", []):
         if re.search(str(entry.get("title_regex", "")), job.title or "", re.I):
             return int(entry.get("min_salary") or 0) or None
@@ -150,7 +174,12 @@ def salary_ok(job: Job) -> tuple[bool, str]:
     from .salary import below_floor
     floor = salary_floor(job)
     low, top = below_floor(job.salary, job.description, floor)
-    return (False, f"pay below ${floor:,} (posted up to ${top:,.0f})") if low else (True, "")
+    if not low:
+        return True, ""
+    from .salary import HOURS_PER_YEAR
+    if getattr(settings().targets, "contract_min_hourly", None) and is_contract(job):
+        return False, f"rate below ${floor / HOURS_PER_YEAR:,.0f}/hr (posted up to ${top / HOURS_PER_YEAR:,.0f}/hr)"
+    return False, f"pay below ${floor:,} (posted up to ${top:,.0f})"
 
 
 def prefilter(job: Job) -> tuple[bool, str]:
@@ -161,7 +190,7 @@ def prefilter(job: Job) -> tuple[bool, str]:
             return False, f"excluded keyword '{kw.strip()}'"
     if norm(job.company) in {norm(c) for c in t.exclude_companies}:
         return False, "excluded company"
-    if not level_ok(job.title):
+    if not level_ok(job.title, contract=is_contract(job)):
         return False, f"not the level you want ({' / '.join(t.require_title_keywords)})"
     for pattern in getattr(t, "exclude_description_patterns", []) or []:
         if re.search(pattern, job.description or "", re.I):
@@ -196,10 +225,14 @@ relocate. Only flag authorization as a hard blocker when the job itself requires
 logistics rule out (e.g. US citizenship, security clearance, export-control/ITAR eligibility)."""
 
 
-def candidate_logistics() -> str:
+def candidate_logistics(job: Job | None = None) -> str:
     """Work authorization and relocation facts from answers.yaml, for the scorer."""
     from ..config import answers
     a = answers()
+    t = settings().targets
+    focus = t.focus
+    if job is not None and getattr(t, "contract_focus", "") and is_contract(job):
+        focus = f"{focus}\nTHIS POSTING IS A CONTRACT. Contract track: {t.contract_focus}"
     wa, lg, c = a.get("work_authorization", {}), a.get("logistics", {}), a.get("contact", {})
     custom = a.get("custom", {})
     lines = [
@@ -210,7 +243,7 @@ def candidate_logistics() -> str:
         f"US visa route: {custom.get('Please describe your visa or work authorization status', '')}",
         f"Relocation: {wa.get('relocation_details') or wa.get('willing_to_relocate', '')}",
         f"Open to remote/hybrid/on-site: {lg.get('open_to_remote', '')}/{lg.get('open_to_hybrid', '')}/{lg.get('open_to_onsite', '')}",
-        f"What the candidate is looking for (score roles that are not this lower): {settings().targets.focus}",
+        f"What the candidate is looking for (score roles that are not this lower): {focus}",
     ]
     return "CANDIDATE LOGISTICS:\n" + "\n".join(line for line in lines if not line.endswith(": "))
 
@@ -230,7 +263,7 @@ async def score(job: Job) -> tuple[int, list[str], list[str]]:
 
 
 async def _score(job: Job, fast: bool) -> tuple[int, list[str], list[str]]:
-    result = await complete_json(f"""{candidate_logistics()}
+    result = await complete_json(f"""{candidate_logistics(job)}
 
 JOB: {job.title} at {job.company} — {job.location} {job.salary}
 {job.description[:10000]}

@@ -104,7 +104,14 @@ class LinkedIn(Source):
         picks = random.sample(titles, k=min(5, len(titles))) if titles else ["security analyst"]
         combos = [(t, p, e) for t in picks for p, e in places]
         random.shuffle(combos)
-        return combos[:8]  # 8 public searches a run, 4-10 s apart
+        combos = combos[:8]  # 8 public searches a run, 4-10 s apart
+        # Contract track (2026-10-13): hourly contracts are posted by agencies under consultant/architect titles,
+        # so they get their own searches with LinkedIn's job-type filter (f_JT=C) across Canada.
+        contract = list(getattr(settings().targets, "contract_titles", []) or [])
+        if contract:
+            for t in random.sample(contract, k=min(3, len(contract))):
+                combos.append((t, "Canada", {"f_JT": "C"}))
+        return combos
 
     async def discover(self, titles: list[str]) -> list[JobData]:
         from .ats_locator import locate

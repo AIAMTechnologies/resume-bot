@@ -21,3 +21,4 @@ output/
 /resumebot.db*
 .fuse_hidden*
 data/bot.pid
+data/ngrok.*
