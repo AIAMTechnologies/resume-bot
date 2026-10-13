@@ -283,3 +283,8 @@ def test_previously_worked_for_employer_is_not_applicable():
     opts = ["Employee", "Contractor", "Intern", "Not Applicable"]
     assert from_rules(Field("If you have previously worked for Manulife, please indicate in what capacity.", "select", opts, True), job_location="Toronto, ON") == "Not Applicable"
     assert from_rules(Field("Have you worked for us before?", "radio", ["Yes", "No"], True), job_location="Toronto, ON") == "No"
+
+
+def test_prior_capacity_checkboxes_are_no():
+    assert from_rules(Field("As an employee", "checkbox", ["Yes", "No"]), job_location="Toronto, ON") == "No"
+    assert from_rules(Field("As a contractor or contingent worker", "checkbox", ["Yes", "No"]), job_location="Toronto, ON") == "No"
