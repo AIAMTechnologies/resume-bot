@@ -69,7 +69,7 @@ RULES: list[tuple[str, str]] = [
     (r"^language$|^languages?\b|which language", "__language"),
     (r"country (phone|dialing|calling) code|phone (country|dialing) code|country code", "__phone_country"),
     (r"phone (device )?type|device type", "__phone_type"),
-    (r"\bextension\b|\bext\.?\b|^middle (name|initial)$|middle name", "__blank"),
+    (r"\bextension\b|\bext\.?\b|^middle (name|initial)$|middle name|\bgpa\b|overall result|grade point", "__blank"),
     (r"phone|mobile", "contact.phone"),
     (r"linkedin", "contact.linkedin"),
     (r"github", "contact.github"),
