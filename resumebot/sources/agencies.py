@@ -352,7 +352,7 @@ class Raise(_AgencyFeed):
         if c.get("phone"):
             await form.locator("input[name=phone]").fill(c["phone"])
         await form.locator("input[name=resume]").set_input_files(str(ctx.materials.resume_pdf))
-        box = form.locator("input[name='privacy_policy_opt_in[]']")
+        box = form.locator("input[type=checkbox][name='privacy_policy_opt_in[]']")  # a hidden input shares the name
         if await box.count() and not await box.first.is_checked():
             await box.first.check(force=True)
         if ctx.dry_run:
