@@ -309,7 +309,8 @@ class Workday(_BoardSource):
                 if (ctl && ctl.innerText) t = t.replace(ctl.innerText, ' ');
                 label = clean(t).slice(0, 220);
             }
-            const required = !!f.querySelector('[aria-required="true"], [required]') || /\\*/.test((f.querySelector('label')||{}).innerText||'');
+            const required = !!f.querySelector('[aria-required="true"], [required]') || /\\*/.test((f.querySelector('label')||{}).innerText||'')
+                             || (!f.querySelector('label') && /\\*/.test(f.innerText || ''));
             const err = !!f.querySelector('[data-automation-id="errorMessage"], [data-automation-id="inputAlert"], [aria-invalid="true"]');
             const prompt = f.querySelector('input[data-uxi-widget-type="selectinput"], input[placeholder="Search"], [data-automation-id="multiselectInputContainer"] input, input[aria-haspopup]');
             const listbox = f.querySelector('button[aria-haspopup="listbox"]');
@@ -861,6 +862,8 @@ class Workday(_BoardSource):
         for label in widgets_done:
             answers_log[label] = "(selected from Workday list)"
         if widgets_done:
+            await self._fill_textareas(ctx, answers_log, force=True)  # boxes revealed by an answer
+        if widgets_done:
             # A prompt selection re-renders the form and can clear radios/text filled before it.
             await self._reserve_widgets(ctx)
             answers_log.update(await fill_form(ctx, "main"))
@@ -985,6 +988,8 @@ class Workday(_BoardSource):
                 fixed = await self._fix_widgets(ctx, only_errors=True)
                 for label in fixed:
                     answers_log[label] = "(selected from Workday list)"
+                if fixed:
+                    await self._fill_textareas(ctx, answers_log, force=True)  # boxes revealed by an answer
                 if fixed:
                     await self._next(ctx)
                     await ctx.human.pause(2, 4)
