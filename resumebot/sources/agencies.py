@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import asyncio
 import random
+import re
 from datetime import datetime, timezone
 
 import httpx
@@ -119,7 +120,9 @@ class GTT(Source):
         )
 
     async def apply(self, ctx: ApplyContext) -> ApplyResult:
-        """GTT's documented direct-submission path: upload the tailored resume, then post the application."""
+        """GTT's documented direct-submission path (upload the tailored resume, then post the application); when
+        that API fails (a 502 "try again in a few minutes" on 2026-10-13), the same data goes through their apply
+        form in the bot's tab: named fields, a file input, one consent box, no CAPTCHA."""
         job = ctx.job
         try:  # the job page in the bot's tab, for the screenshot and the closed check
             await ctx.page.goto(job.url, wait_until="domcontentloaded", timeout=45_000)
@@ -139,18 +142,72 @@ class GTT(Source):
                 up = await client.post(f"{self.base}/api/upload-resume", files={"resume": (pdf.name, fh, "application/pdf")})
             if up.status_code == 429:
                 return ApplyResult(False, f"GTT rate limit (retry after {up.headers.get('Retry-After', '?')} s)")
-            if up.status_code >= 400:
-                return ApplyResult(False, f"resume upload failed: HTTP {up.status_code} {up.text[:200]}")
-            token = (up.json() if "json" in up.headers.get("content-type", "") else {}).get("resumeToken")
-            if not token:
-                return ApplyResult(False, f"resume upload returned no token: {up.text[:200]}")
-            await asyncio.sleep(random.uniform(1.5, 3.5))
-            r = await client.post(f"{self.base}/api/job-applications", json={**payload, "resumeToken": token})
-            if r.status_code == 429:
-                return ApplyResult(False, f"GTT rate limit (retry after {r.headers.get('Retry-After', '?')} s)")
-            if r.status_code >= 400:
-                return ApplyResult(False, f"application rejected: HTTP {r.status_code} {r.text[:300]}")
-            body = r.json() if "json" in r.headers.get("content-type", "") else {"raw": r.text[:300]}
-            receipt = body.get("applicationId") or body.get("id") or body.get("receipt") or body
-            return ApplyResult(True, f"GTT API receipt: {str(receipt)[:120]}",
-                               extra={"answers": {"Expected rate": answers().get("logistics", {}).get("desired_hourly_contract_cad", "")}})
+            token = (up.json() if "json" in up.headers.get("content-type", "") else {}).get("resumeToken") \
+                if up.status_code < 400 else None
+            if token:
+                await asyncio.sleep(random.uniform(1.5, 3.5))
+                r = await client.post(f"{self.base}/api/job-applications", json={**payload, "resumeToken": token})
+                if r.status_code == 429:
+                    return ApplyResult(False, f"GTT rate limit (retry after {r.headers.get('Retry-After', '?')} s)")
+                if r.status_code < 400:
+                    body = r.json() if "json" in r.headers.get("content-type", "") else {"raw": r.text[:300]}
+                    receipt = body.get("applicationId") or body.get("id") or body.get("receipt") or body
+                    return ApplyResult(True, f"GTT API receipt: {str(receipt)[:120]}", extra=self._extra())
+                if r.status_code < 500:
+                    return ApplyResult(False, f"application rejected: HTTP {r.status_code} {r.text[:300]}")
+                why = f"API HTTP {r.status_code}"
+            else:
+                why = f"resume upload HTTP {up.status_code}" if up.status_code >= 400 else "resume upload returned no token"
+        db.log(f"GTT {why} for {job.title} — using the apply form instead", source=self.name, kind="apply", job_id=job.id)
+        return await self._apply_form(ctx, payload)
+
+    def _extra(self) -> dict:
+        return {"answers": {"Expected rate": answers().get("logistics", {}).get("desired_hourly_contract_cad", "")}}
+
+    async def _apply_form(self, ctx: ApplyContext, payload: dict) -> ApplyResult:
+        """The job page with the form open (#apply): firstName/lastName/email/phone/address1/city/state/zipcode,
+        a file input named resume, a required consent checkbox, 'Submit Application'."""
+        page, job, c = ctx.page, ctx.job, answers().get("contact", {})
+        await page.goto(job.apply_url or f"{job.url}#apply", wait_until="domcontentloaded", timeout=45_000)
+        await ctx.human.pause(1.5, 3.0)
+        try:
+            reject = page.get_by_role("button", name="Reject All")
+            if await reject.count():
+                await reject.first.click(timeout=3000)
+        except Exception:  # noqa: BLE001
+            pass
+        form = page.locator("form:has(input[name=firstName])").first
+        try:
+            await form.wait_for(state="visible", timeout=15_000)
+        except Exception:  # noqa: BLE001 — the form opens from the Apply button when #apply didn't expand it
+            try:
+                await page.get_by_role("button", name="Apply Now").first.click(timeout=5000)
+                await form.wait_for(state="visible", timeout=15_000)
+            except Exception:
+                return ApplyResult(False, "GTT apply form not found on the job page")
+        values = {"firstName": payload["firstName"], "lastName": payload["lastName"], "email": payload["email"],
+                  "phone": payload["phone"], "address1": c.get("address", ""), "city": c.get("city", ""),
+                  "state": c.get("province_state", ""), "zipcode": c.get("postal_code", "")}
+        for name, value in values.items():
+            if value:
+                await form.locator(f"input[name={name}]").fill(str(value))
+                await ctx.human.pause(0.2, 0.6)
+        await form.locator("input[type=file][name=resume], input#file-upload-input").set_input_files(str(ctx.materials.resume_pdf))
+        await ctx.human.pause(1.0, 2.0)
+        consent = form.locator("input[name=consent]")
+        if await consent.count() and not await consent.is_checked():
+            await consent.check(force=True)
+        if ctx.dry_run:
+            return ApplyResult(False, "dry run: GTT form filled, not submitted")
+        await ctx.human.pause(1.0, 2.5)
+        await form.locator("button[type=submit]").first.click()
+        success = r"application (has been |was )?(submitted|received)|thank you for (applying|your application)|we('ve| have) received your application"
+        for _ in range(15):
+            await asyncio.sleep(2)
+            text = await page.evaluate("document.body.innerText")
+            if re.search(success, text, re.I):
+                return ApplyResult(True, "GTT form: confirmation seen", extra=self._extra())
+            if not await form.count() or not await form.is_visible():
+                return ApplyResult(True, "GTT form: submitted (form closed)", extra=self._extra())
+        errors = [t.strip() for t in await page.locator("[role=alert]:visible, [class*=error i]:visible").all_inner_texts() if t.strip()]
+        return ApplyResult(False, "GTT form: no confirmation; " + ("; ".join(errors[:4]) if errors else "unknown state"))
