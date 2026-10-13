@@ -187,6 +187,10 @@ insurance licence, today's date, applicant name. TD's screening answers (18+, di
 resides in Canada, no relatives at TD, no recent EY, no PEP) are remembered. Trace lines `[wd] …` and
 `data/debug/workday_<job>_<ts>.html` dumps show the form state whenever it stops.
 
+**2026-10-13 02:00–03:00 fixes:** experience/education dates from the master profile (Workday autofill leaves
+them blank; `_row_date`), 'previously worked for <employer>' → Not Applicable, GPA/middle name blank, address block
+overwritten from config after autofill (Interac got resume text in Address Line 1), prompt icon fallback, wait for
+real step content, Save button looked up twice. BDO submitted 2026-10-13 01:24 (second Workday success).
 **Open issue (2026-10-12 19:30):** on BMO and CPP Investments the "Phone Device Type" listbox stays empty (TD's was
 filled by the generic filler). The widget driver opens it but `pick_option("Mobile", options)` finds nothing — the
 option selectors (`[role=option]`, `#<aria-controls> li`, `[data-automation-label]`) probably return unrelated
