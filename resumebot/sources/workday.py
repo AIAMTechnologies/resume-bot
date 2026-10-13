@@ -915,8 +915,11 @@ class Workday(_BoardSource):
     def _guessed(self, ctx: ApplyContext) -> list[tuple[str, str, list[str]]]:
         """Answers the AI guessed (not from your profile, config or memory) — these never go out on Workday unasked."""
         log = getattr(ctx.answer, "log", {}) or {}
+        # My Experience "Role Description" boxes are written from the master profile record for that row (the same
+        # source as the resume), not a guess about Ammar — they don't stop the submission (CIBC 2026-10-13).
         return [(q, (v or {}).get("answer", ""), []) for q, v in log.items()
-                if str((v or {}).get("origin", "")).startswith("llm") and (v or {}).get("answer")]
+                if str((v or {}).get("origin", "")).startswith("llm") and (v or {}).get("answer")
+                and not re.fullmatch(r"\s*(role|job|position) description\s*", q or "", re.I)]
 
     async def _fill_page(self, ctx: ApplyContext, answers_log: dict[str, str]) -> None:
         """Fill one Workday step: generic fields, then Workday's own widgets, then the phone (national digits)."""
