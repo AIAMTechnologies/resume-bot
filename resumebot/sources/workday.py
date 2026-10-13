@@ -416,7 +416,7 @@ class Workday(_BoardSource):
                             found = True
                             break
                     if not found:
-                        icon = box.locator('[data-automation-id="promptIcon"]')
+                        icon = box.locator('[data-automation-id="promptIcon"], [data-automation-id="promptSearchButton"]')
                         if await icon.count():
                             await ctx.human.click(icon.first)
                             await ctx.human.pause(1.5, 2.5)
@@ -750,6 +750,20 @@ class Workday(_BoardSource):
             await self._reserve_widgets(ctx)
             answers_log.update(await fill_form(ctx, "main"))
             self._trace(ctx, f"after widgets {widgets_done}: " + await self._form_state(ctx))
+        # Resume autofill sometimes drops resume text into the address block (Interac: "24/7 Operations"): the
+        # address always comes from config, so overwrite whatever is there.
+        contact = answers().get("contact", {}) or {}
+        for name, key in (("addressLine1", "address_line1"), ("addressLine2", "address_line2"), ("city", "city"),
+                          ("postalCode", "postal_code")):
+            want = str(contact.get(key) or "").strip()
+            if not want:
+                continue
+            inp = await self._visible(ctx.page.locator(f'input[name="{name}"], [data-automation-id="formField-{name}"] input'))
+            if inp is not None and (await inp.input_value() or "").strip() != want:
+                await inp.scroll_into_view_if_needed()
+                await inp.fill(want)
+                await inp.press("Tab")
+                answers_log[name] = want
         # Only the real phone input: id^="phoneNumber" also matches the country-code search box and the extension.
         phone = await self._visible(ctx.page.locator('input[name="phoneNumber"], input[data-automation-id="phone-number"]'))
         if phone is not None:
