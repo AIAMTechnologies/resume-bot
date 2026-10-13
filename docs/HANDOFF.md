@@ -187,6 +187,11 @@ insurance licence, today's date, applicant name. TD's screening answers (18+, di
 resides in Canada, no relatives at TD, no recent EY, no PEP) are remembered. Trace lines `[wd] …` and
 `data/debug/workday_<job>_<ts>.html` dumps show the form state whenever it stops.
 
+**Workday submissions so far:** TD (Oct 12 18:16), BDO (Oct 13 01:24), Equifax (03:16), Interac Incident
+Management Lead (03:21) — the last two cleared all five steps incl. Voluntary Disclosures unattended. Later fixes that
+night: NeedsInput asks with the field's own label (answers are remembered under the real question), lists the bot
+can't answer carry their options, reload on Workday's "Something went wrong" page, work-history rows matched by job
+title with the employer name restored, address block overwritten from config, phone found by its container.
 **2026-10-13 02:00–03:00 fixes:** experience/education dates from the master profile (Workday autofill leaves
 them blank; `_row_date`), 'previously worked for <employer>' → Not Applicable, GPA/middle name blank, address block
 overwritten from config after autofill (Interac got resume text in Address Line 1), prompt icon fallback, wait for

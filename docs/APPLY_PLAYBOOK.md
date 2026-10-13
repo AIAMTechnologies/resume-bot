@@ -215,3 +215,7 @@ unknown state" and the screenshot shows the Security code boxes.
 - 2026-10-12: bot found dead twice (died with the Claude session it was started from) → now started detached
   (`scripts/safe_restart.sh`, pid in `data/bot.pid`). First end-to-end Workday submission (TD) after ~15 iterations;
   the lessons are in HANDOFF "Workday applier". Open mode tailoring back on (Ammar).
+- 2026-10-13 night: four Workday submissions end to end (TD, BDO, Equifax, Interac). Each new tenant costs one or
+  two stops on first contact (its own questionnaire wording); the answers are remembered under the real question
+  text, so the second application at a tenant runs clean. RBC ×3 hit the 3-per-90-days company cap (LinkedIn cards
+  count), so the cap is the next lever to revisit for banks with many openings.
