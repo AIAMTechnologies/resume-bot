@@ -507,7 +507,19 @@ class Workday(_BoardSource):
                     await ctx.page.keyboard.press("Escape")
                     continue
                 if not await self._click_option(ctx, opts_loc, pick):
-                    raise RuntimeError(f"option {pick!r} not visible")
+                    if wdg["kind"] != "listbox" or pick not in options:
+                        raise RuntimeError(f"option {pick!r} not visible")
+                    # Keyboard: the open listbox has focus on the current value ('Select One', first in the list);
+                    # step down to the option's position and press Enter.
+                    for _ in range(options.index(pick)):
+                        await ctx.page.keyboard.press("ArrowDown")
+                        await asyncio.sleep(0.15)
+                    await ctx.page.keyboard.press("Enter")
+                    await ctx.human.pause(0.8, 1.5)
+                    now = (await box.locator('button[aria-haspopup="listbox"]').first.inner_text()).strip()
+                    self._trace(ctx, f"keyboard pick for '{label[:40]}': now {now!r}", always=True)
+                    if now != pick:
+                        raise RuntimeError(f"option {pick!r} not visible; keyboard pick left {now!r}")
                 await ctx.human.pause(0.8, 1.5)
                 if wdg["kind"] == "prompt":
                     selected = box.locator('[data-automation-id="selectedItem"], [data-automation-id^="selectedItem"]')
@@ -548,6 +560,16 @@ class Workday(_BoardSource):
             except Exception:  # noqa: BLE001 — sticky footer / animation: Playwright's own click
                 await el.click(timeout=8_000, force=True)
             return True
+        # The accessibility tree knows which option is really shown, whatever the markup around it.
+        role = ctx.page.get_by_role("option", name=text, exact=True)
+        for k in range(min(await role.count(), 6)):
+            el = role.nth(k)
+            try:
+                if await el.is_visible():
+                    await el.click(timeout=8_000)
+                    return True
+            except Exception:  # noqa: BLE001
+                continue
         return False
 
     async def _step_signature(self, ctx: ApplyContext, text: str) -> str:
