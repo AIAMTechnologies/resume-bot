@@ -237,3 +237,57 @@ def application_emails(app_id: int):
     from ..models import Email
     with db.session() as s:
         return list(s.exec(select(Email).where(Email.application_id == app_id).order_by(Email.received_at.desc())))
+
+
+def weekly_report(days: int = 7) -> str:
+    """Plan 2026-10-13 §6: applications by track, scores, outcomes and rejection buckets for the last N days (HTML)."""
+    import json
+    import re as _re
+    from datetime import timedelta
+    from ..models import Email
+    since = utcnow() - timedelta(days=days)
+    with db.session() as s:
+        apps = s.exec(select(Application).where(Application.submitted_at >= since)).all()
+        jobs = {j.id: j for j in s.exec(select(Job).where(Job.id.in_([a.job_id for a in apps])))} if apps else {}
+        rejections = s.exec(select(Email).where(Email.classification == "rejected", Email.received_at >= since)).all()
+        interviews = s.exec(select(Email).where(Email.classification == "interview", Email.received_at >= since)).all()
+    us_track = _re.compile(r"automation|controls? engineer|control systems|plc|scada|instrumentation|mechatronic|commissioning", _re.I)
+
+    def track(job: Job) -> str:
+        loc = (job.location or "").lower()
+        if us_track.search(job.title or "") and ("united states" in loc or _re.search(r"\b(us|usa)\b", loc)):
+            return "US automation"
+        if _re.search(r"remote", loc) and not _re.search(r"canada|toronto|ontario|\bon\b", loc):
+            return "remote (open to Canada)"
+        return "Canada"
+
+    def bucket(email: Email) -> str:
+        text = (email.snippet or "").lower()
+        if _re.search(r"authori[sz]|sponsor|work permit|visa|eligib", text):
+            return "eligibility"
+        if _re.search(r"cancel|no longer|filled|closed|on hold|withdrawn", text):
+            return "administrative"
+        return "fit"
+
+    by_track: dict[str, list] = {}
+    for a in apps:
+        by_track.setdefault(track(jobs[a.job_id]) if a.job_id in jobs else "unknown", []).append(a)
+    lines = [f"📈 <b>Weekly report</b> — last {days} days: {len(apps)} applications, {len(rejections)} rejections, "
+             f"{len(interviews)} interviews"]
+    for name, group in sorted(by_track.items()):
+        ats = [a.ats_score for a in group if a.ats_score]
+        fit = []
+        for a in group:
+            draft = db.kv_get(f"draft:{a.job_id}") or {}
+            rev = (draft.get("content") or {}).get("review") or {}
+            if isinstance(rev.get("fit"), int):
+                fit.append(rev["fit"])
+        rejected = sum(1 for a in group if a.status == "rejected")
+        lines.append(f"• {name}: {len(group)} sent · ATS avg {round(sum(ats) / len(ats)) if ats else '—'} · "
+                     f"fit avg {round(sum(fit) / len(fit)) if fit else '—'} · rejected {rejected}")
+    if rejections:
+        counts: dict[str, int] = {}
+        for e in rejections:
+            counts[bucket(e)] = counts.get(bucket(e), 0) + 1
+        lines.append("Rejections: " + ", ".join(f"{k} {v}" for k, v in sorted(counts.items())))
+    return "\n".join(lines)

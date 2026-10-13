@@ -483,6 +483,16 @@ async def _apply_job(job: Job, dry_run: bool = False, draft_version: str | None 
                    level="success", source=job.source, kind="apply", job_id=job.id)
             applied_note = (f"✅ Applied: <b>{esc(job.title)}</b> — {esc(job.company)} ({job.source}, "
                             f"match {job.match_score}, ATS {app.ats_score})\nLater, tap what happened:")
+            # Plan 2026-10-13 §5: a note to the hiring manager / recruiter after every submission (he sends it).
+            try:
+                from ..resume import tailor as tailoring
+                note = await tailoring.outreach_note(job)
+                if note:
+                    db.kv_set(f"outreach:{job.id}", note)
+                    applied_note += (f"\n\n📨 <b>Outreach note</b> (send on LinkedIn to the hiring manager or recruiter):\n"
+                                     f"<i>{esc(note)}</i>")
+            except Exception as error:  # noqa: BLE001 — a note is a bonus, never a blocker
+                db.log(f"Outreach note skipped: {error}"[:200], level="warning", source=job.source, kind="apply", job_id=job.id)
         else:
             app.error = result.note
             if dry_run:

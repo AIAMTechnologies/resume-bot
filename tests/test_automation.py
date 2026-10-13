@@ -239,3 +239,9 @@ async def test_same_role_in_two_cities_is_scored_once_when_screened_in_parallel(
     assert len(scored) == 1
     with db.session() as s:
         assert sorted(s.get(Job, j.id).status for j in jobs) == [JobStatus.QUEUED, JobStatus.SKIPPED]
+
+
+def test_weekly_report_renders():
+    from resumebot.engine import stats
+    text = stats.weekly_report()
+    assert text.startswith("📈") and "applications" in text

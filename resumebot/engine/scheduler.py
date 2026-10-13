@@ -127,6 +127,10 @@ async def daily_summary_loop():
         from . import stats
         now = local_now()
         key = f"summary_sent_{now.date()}"
+        week_key = f"weekly_report_sent_{now.isocalendar()[1]}_{now.year}"
+        if now.weekday() == 0 and now.hour >= 9 and not db.kv_get(week_key):
+            await telegram.send(stats.weekly_report())
+            db.kv_set(week_key, True)
         gap_key = f"gap_digest_sent_{now.date()}"
         if now.hour >= 9 and not db.kv_get(gap_key):
             from . import gaps
