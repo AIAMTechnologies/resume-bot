@@ -112,7 +112,7 @@ RULES: list[tuple[str, str]] = [
     (r"\bgender\b|\bsex\b", "eeo.gender"),
     (r"\brace\b|ethnic|hispanic|latin[oa]x?|visible minority|indigenous|aboriginal|first nations|m[ée]tis|racialized", "eeo.race_ethnicity"),
     (r"sexual orientation|gender identity", "eeo.gender_identity"),
-    (r"veteran", "eeo.veteran_status"),
+    (r"veteran|military (experience|service)|armed forces|(regular|reserve) forces", "eeo.veteran_status"),
     (r"disabilit", "eeo.disability"),
     (r"pronoun", "eeo.pronouns"),
     # Work-arrangement questions only — not "experience with remote access / hybrid cloud / Office".
