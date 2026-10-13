@@ -64,7 +64,8 @@ RULES: list[tuple[str, str]] = [
     (r"weekly hours|hours per week|hours a week", "__hours"),
     (r"insurance licen[cs]e|securities licen[cs]e|mutual funds? licen[cs]e", "__no"),
     (r"previously worked for|been on assignment with|provided services to|previously (been )?employed (by|with|at)|worked (for|with) us before", "__not_applicable"),
-    (r"^as an? (employee|contractor|contingent worker|intern|co-op|consultant|temporary worker)\b", "__no"),
+    (r"^as an? (employee|contractor|contingent worker|intern|co-op|consultant|temporary worker)\b|^as a student|^in a capacity not listed", "__no"),
+    (r"^not applicable$|^none of the above$|^none of these$", "__yes"),  # the "none applies" box in a required checkbox group
     (r"today.s date|date signed|signature date|^date$|date of (signature|submission)", "__today"),
     (r"fluent in this language", "__yes"),
     (r"(overall|reading|speaking|writing|comprehension)\s*(proficiency)?$|proficiency", "__fluent"),

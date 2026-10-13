@@ -288,3 +288,8 @@ def test_previously_worked_for_employer_is_not_applicable():
 def test_prior_capacity_checkboxes_are_no():
     assert from_rules(Field("As an employee", "checkbox", ["Yes", "No"]), job_location="Toronto, ON") == "No"
     assert from_rules(Field("As a contractor or contingent worker", "checkbox", ["Yes", "No"]), job_location="Toronto, ON") == "No"
+
+
+def test_not_applicable_box_is_ticked():
+    assert from_rules(Field("Not Applicable", "checkbox", ["Yes", "No"]), job_location="Toronto, ON") == "Yes"
+    assert from_rules(Field("As a student or intern", "checkbox", ["Yes", "No"]), job_location="Toronto, ON") == "No"

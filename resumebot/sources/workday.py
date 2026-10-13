@@ -322,6 +322,12 @@ class Workday(_BoardSource):
                 }
                 return null;
             }
+            const checks = [...f.querySelectorAll('input[type="checkbox"]')];
+            if (onlyErrors && err && checks.length > 1 && !checks.some(c => c.checked)) {
+                const opts = checks.map(c => ({id: c.id, label: ((f.querySelector('label[for="' + c.id + '"]')||{}).innerText||'').trim()}));
+                const none = opts.find(o => /^(not applicable|none( of the above| of these)?|n\\/a)$/i.test(o.label));
+                if (none) { f.setAttribute('data-rb-widget', String(i)); return {i, label, kind: 'checkgroup', tick: none.label}; }
+            }
             const radios = [...f.querySelectorAll('input[type="radio"]')];
             const plain = (!prompt && !listbox && !radios.length) ? f.querySelector('input[type="text"], input:not([type]), textarea') : null;
             if (onlyErrors && err && (radios.length || plain)) {
@@ -373,6 +379,13 @@ class Workday(_BoardSource):
                             await inp.first.press("Control+a")
                             await ctx.page.keyboard.type(val.zfill(2) if part != "Year" else val, delay=60)
                     await ctx.page.keyboard.press("Tab")
+                    await ctx.human.pause(0.5, 1)
+                    fixed.append(label)
+                    continue
+                if wdg["kind"] == "checkgroup":
+                    target = box.locator("label").filter(has_text=re.compile("^" + re.escape(wdg["tick"]) + "$")).first
+                    await target.scroll_into_view_if_needed()
+                    await target.click()
                     await ctx.human.pause(0.5, 1)
                     fixed.append(label)
                     continue
