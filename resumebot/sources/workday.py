@@ -412,7 +412,12 @@ class Workday(_BoardSource):
                         raw = re.sub(r"\D", "", (answers().get("contact", {}) or {}).get("phone", ""))
                         value = raw[-10:] if len(raw) >= 10 else raw
                     else:
-                        value = await ctx.answer(Field(label, "text", None, True))
+                        try:
+                            value = await ctx.answer(Field(label, "text", None, True))
+                        except Exception as error:  # noqa: BLE001 — NeedsHuman etc.: leave it for the question
+                            value = ""
+                            self._trace(ctx, f"text '{label[:40]}': no answer ({type(error).__name__})", always=True)
+                    self._trace(ctx, f"text '{label[:40]}': value={value[:40]!r}", always=True)
                     if value:
                         await inp.scroll_into_view_if_needed()
                         await inp.fill(value)
@@ -470,6 +475,7 @@ class Workday(_BoardSource):
                 pick = pick_option(answer, options) if answer else None
                 if pick is None and len(options) == 1:
                     pick = options[0]
+                self._trace(ctx, f"list '{label[:40]}' ({wdg['kind']}): answer={answer!r} pick={pick!r} options={options[:5]}", always=True)
                 if pick is None:
                     self._unanswered[label] = options[:12]
                     await ctx.page.keyboard.press("Escape")
