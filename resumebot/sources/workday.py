@@ -850,6 +850,7 @@ class Workday(_BoardSource):
         answers_log: dict[str, str] = {}
         self._unanswered: dict[str, list[str]] = {}
         last_heading = ""
+        reloads = 0
         for page_no in range(MAX_PAGES):
             await guards.check_page(ctx.page)
             for _ in range(20):  # spinner between steps: wait for real content (fields / upload / sign-in), not just the progress bar
@@ -858,6 +859,13 @@ class Workday(_BoardSource):
                     break
                 await ctx.human.pause(1.5, 2.5)
             text = await self._page_text(ctx)
+            if re.search(r"something went wrong|please refresh the page", text, re.I) and reloads < 2:
+                # Workday's own error page; the draft survives a reload.
+                reloads += 1
+                self._trace(ctx, "Workday error page; reloading", always=True)
+                await ctx.page.reload(wait_until="domcontentloaded")
+                await ctx.human.pause(4, 7)
+                continue
             if re.search(VERIFY_RE, text, re.I):
                 res = await self._wait_for_you(ctx, r"autofill with resume|my information|upload|save and continue",
                                                "emailed an account verification to your Gmail", "open that email and verify, then come back to the tab")
