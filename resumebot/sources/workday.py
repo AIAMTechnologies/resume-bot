@@ -331,6 +331,11 @@ class Workday(_BoardSource):
                 return null;
             }
             const checks = [...f.querySelectorAll('input[type="checkbox"]')];
+            if (checks.length === 1 && !checks[0].checked && (onlyErrors ? err : required)) {
+                // A single consent/attestation box ("I have read and consent to the terms…")
+                f.setAttribute('data-rb-widget', String(i));
+                return {i, label, kind: 'checkbox'};
+            }
             if (onlyErrors && err && checks.length > 1 && !checks.some(c => c.checked)) {
                 const opts = checks.map(c => ({id: c.id, label: ((f.querySelector('label[for="' + c.id + '"]')||{}).innerText||'').trim()}));
                 const none = opts.find(o => /^(not applicable|none( of the above| of these)?|n\\/a)$/i.test(o.label));
@@ -394,6 +399,16 @@ class Workday(_BoardSource):
                     await ctx.page.keyboard.press("Tab")
                     await ctx.human.pause(0.5, 1)
                     fixed.append(label)
+                    continue
+                if wdg["kind"] == "checkbox":
+                    answer = await self._answer_for(ctx, label, ["Yes", "No"])
+                    self._trace(ctx, f"checkbox '{label[:40]}': answer={answer!r}", always=True)
+                    if answer and answer.strip().lower().startswith("y"):
+                        cb = box.locator('input[type="checkbox"]').first
+                        await cb.scroll_into_view_if_needed()
+                        await cb.check(force=True)
+                        await ctx.human.pause(0.5, 1)
+                        fixed.append(label)
                     continue
                 if wdg["kind"] == "checkgroup":
                     target = box.locator("label").filter(has_text=re.compile("^" + re.escape(wdg["tick"]) + "$")).first
