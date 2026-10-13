@@ -59,3 +59,9 @@ def test_pick_option_prefers_exact_then_prefix():
     assert workday.pick_option("Canada", opts) == "Canada (+1)"
     assert workday.pick_option("TD Careers Website", ["Job Board", "TD Careers Website", "Referral"]) == "TD Careers Website"
     assert workday.pick_option("Company careers page", ["Job Board", "TD Careers Website", "Referral"]) == "TD Careers Website"
+
+
+def test_phone_type_synonyms_cover_tenant_vocabularies():
+    opts = ["Select One", "Business Primary", "Business Secondary", "Personal Primary", "Personal Secondary"]
+    assert workday.pick_option("Mobile", opts) is None
+    assert any(workday.pick_option(a, opts) == "Personal Primary" for a in workday.SYNONYMS["mobile"])

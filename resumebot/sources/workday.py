@@ -170,6 +170,13 @@ def pick_option(answer: str, options: list[str]) -> str | None:
     return scored[0][1] if scored and scored[0][0] else None
 
 
+SYNONYMS = {
+    "mobile": ["Personal Primary", "Personal", "Cell", "Mobile Phone", "Cellular", "Home"],
+    "canada (+1)": ["Canada", "+1 Canada", "CA (+1)"],
+    "decline to answer": ["I do not wish to disclose", "Prefer not to say", "I don't wish to answer", "Decline"],
+}
+
+
 def account_state(text: str) -> str:
     """Classify the page after the account step: 'exists' (sign in instead), 'verify' (email check for you), 'ok'."""
     low = (text or "").lower()
@@ -574,6 +581,11 @@ class Workday(_BoardSource):
             except NeedsHuman:
                 value = ""
             if value:
+                if options and not pick_option(value, options):
+                    # Tenant-specific vocabularies: "Mobile" is "Personal Primary" at BMO/CPP, "Cell" elsewhere.
+                    for alt in SYNONYMS.get(value.strip().lower(), []):
+                        if pick_option(alt, options):
+                            return alt
                 return value
         return ""
 
