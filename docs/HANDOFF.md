@@ -140,7 +140,10 @@ PLCs, SCADA, Industrial Automation, Controls Engineering, Cloud-Connected PLCs, 
   "must be authorized without sponsorship — do you meet this?" stays "No". The US-only auto-apply bar stays 75.
 - HMB COO and Dispatch Manager profile items are hidden (Ammar: "no noise"), so they are off every resume.
 
-**Plan (2026-10-13):** `docs/RESUME_PLAN.md` — stronger resumes / fewer rejections; US automation track reopened
+**Plan (2026-10-13):** `docs/RESUME_PLAN.md` — implemented the same night: outreach note after every submission
+(in the ✅ Telegram message and kv `outreach:<job_id>`), Monday 9 am weekly report (`stats.weekly_report`), Workday
+discovery every 6 h, confirmed tools attached to the Q4GEMS role, GPA/middle name blank by rule.
+**Plan:** `docs/RESUME_PLAN.md` — stronger resumes / fewer rejections; US automation track reopened
 (`targets.us_track_title_regex`, on-site OK, USD 120k floor); open mode with three rewrite attempts.
 **Resume facts:** `docs/RESUME_SOURCE.md` (Ammar's source document, 2026-10-07: corrections such as
 "CGI" = Convenience Group Inc., the metrics bank, five positioning tracks, cover-letter structure). The master
