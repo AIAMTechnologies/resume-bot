@@ -219,3 +219,6 @@ unknown state" and the screenshot shows the Security code boxes.
   two stops on first contact (its own questionnaire wording); the answers are remembered under the real question
   text, so the second application at a tenant runs clean. RBC ×3 hit the 3-per-90-days company cap (LinkedIn cards
   count), so the cap is the next lever to revisit for banks with many openings.
+- 2026-10-13 04:51: BMO submitted — six Workday submissions in 11 hours. BMO's questionnaire taught the applier three
+  things: 'required' is a star in the question text (no <label>), a Yes can reveal a dependent text box that must be
+  filled before Save, and Phone Device Type vocabularies differ per tenant (synonym table in sources/workday.py).
