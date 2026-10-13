@@ -663,6 +663,14 @@ class Workday(_BoardSource):
                 return res
         if await ctx.page.locator(A["email"]).count():
             errors = await self._errors(ctx)
+            # Keep the page's buttons/links for diagnosis (which "create account" control this tenant uses).
+            try:
+                controls = await ctx.page.evaluate("""() => [...document.querySelectorAll('button, a, [role=button]')]
+                    .map(e => (e.getAttribute('data-automation-id') || '') + ':' + (e.innerText || '').trim().slice(0, 40))
+                    .filter(t => t.length > 1).slice(0, 40).join(' | ')""")
+            except Exception:  # noqa: BLE001
+                controls = ""
+            self._trace(ctx, f"account step controls: {controls}", always=True)
             return ApplyResult(False, "Workday account step failed: " + ("; ".join(errors[:3]) if errors else "still on the sign-in page"))
         return None
 
