@@ -506,7 +506,8 @@ class Workday(_BoardSource):
                     self._unanswered[label] = options[:12]
                     await ctx.page.keyboard.press("Escape")
                     continue
-                await ctx.human.click(opts_loc.filter(has_text=re.compile("^" + re.escape(pick) + "$")).first)
+                if not await self._click_option(ctx, opts_loc, pick):
+                    raise RuntimeError(f"option {pick!r} not visible")
                 await ctx.human.pause(0.8, 1.5)
                 if wdg["kind"] == "prompt":
                     selected = box.locator('[data-automation-id="selectedItem"], [data-automation-id^="selectedItem"]')
@@ -518,7 +519,8 @@ class Workday(_BoardSource):
                         leaf = (pick_option(guess or answer or pick, sub) if sub else None) or (sub[0] if len(sub) == 1 else None)
                         if not leaf:
                             break
-                        await ctx.human.click(opts_loc.filter(has_text=re.compile("^" + re.escape(leaf) + "$")).first)
+                        if not await self._click_option(ctx, opts_loc, leaf):
+                            break
                         await ctx.human.pause(0.8, 1.5)
                     if not await selected.count():
                         await ctx.page.keyboard.press("Escape")
@@ -528,6 +530,25 @@ class Workday(_BoardSource):
             except Exception as error:  # noqa: BLE001
                 db.log(f"Workday widget '{label}' not filled: {error}"[:200], level="warning", source=self.name, kind="apply", job_id=ctx.job.id)
         return fixed
+
+    async def _click_option(self, ctx: ApplyContext, opts_loc, text: str) -> bool:
+        """Click the first VISIBLE option whose text is exactly `text`. Workday keeps hidden copies of option labels
+        ([data-automation-label]) elsewhere in the page; `.first` picked one and the click waited 30 s for it to scroll
+        into view (Element Fleet 2026-10-13)."""
+        cands = opts_loc.filter(has_text=re.compile("^" + re.escape(text) + "$"))
+        for k in range(min(await cands.count(), 12)):
+            el = cands.nth(k)
+            try:
+                if not await el.is_visible():
+                    continue
+            except Exception:  # noqa: BLE001
+                continue
+            try:
+                await ctx.human.click(el)
+            except Exception:  # noqa: BLE001 — sticky footer / animation: Playwright's own click
+                await el.click(timeout=8_000, force=True)
+            return True
+        return False
 
     async def _step_signature(self, ctx: ApplyContext, text: str) -> str:
         """What identifies the current step: Workday's active progress-bar label, else the URL's last segment,
