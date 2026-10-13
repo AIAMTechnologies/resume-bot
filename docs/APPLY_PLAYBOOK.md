@@ -222,3 +222,6 @@ unknown state" and the screenshot shows the Security code boxes.
 - 2026-10-13 04:51: BMO submitted — six Workday submissions in 11 hours. BMO's questionnaire taught the applier three
   things: 'required' is a star in the question text (no <label>), a Yes can reveal a dependent text box that must be
   filled before Save, and Phone Device Type vocabularies differ per tenant (synonym table in sources/workday.py).
+- 2026-10-13 05:00: CPP Investments submitted with zero stops — seven Workday submissions since Oct 12 18:16. The
+  applier is now stable across TD, BDO, Equifax, Interac, Manulife, BMO and CPP; a new tenant should cost at most one
+  stop for its own questionnaire wording.

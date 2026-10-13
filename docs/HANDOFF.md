@@ -189,7 +189,8 @@ resides in Canada, no relatives at TD, no recent EY, no PEP) are remembered. Tra
 
 **Workday submissions so far:** TD (Oct 12 18:16), BDO (Oct 13 01:24), Equifax (03:16), Interac Incident
 Management Lead (03:21), Manulife Manager Information Risk Management (03:53, ATS 100), BMO Senior Manager
-Technology Risk Management (04:51, ATS 80) — the last two cleared all five steps incl. Voluntary Disclosures unattended. Later fixes that
+Technology Risk Management (04:51, ATS 80), CPP Investments Manager Technology Risk Management (05:00, ATS 88,
+all six steps unattended). Workday queue empty at 05:00; RBC ×3 held by the 3-per-90-days company cap (Ammar to decide). — the last two cleared all five steps incl. Voluntary Disclosures unattended. Later fixes that
 night: questionnaire 'required' read from the container star, fields revealed by an answer ("If yes, please
 provide details") filled after each widget pass, single consent checkbox ticked, tenant synonyms (Mobile → Personal
 Primary), required checkbox groups tick 'Not Applicable', decline-to-answer matches 'I do not wish to disclose',
