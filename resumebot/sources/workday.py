@@ -451,6 +451,7 @@ class Workday(_BoardSource):
                 if pick is None and len(options) == 1:
                     pick = options[0]
                 if pick is None:
+                    self._unanswered[label] = options[:12]
                     await ctx.page.keyboard.press("Escape")
                     continue
                 await ctx.human.click(opts_loc.filter(has_text=re.compile("^" + re.escape(pick) + "$")).first)
@@ -847,6 +848,7 @@ class Workday(_BoardSource):
         if early is not None:
             return early
         answers_log: dict[str, str] = {}
+        self._unanswered: dict[str, list[str]] = {}
         last_heading = ""
         for page_no in range(MAX_PAGES):
             await guards.check_page(ctx.page)
@@ -915,7 +917,7 @@ class Workday(_BoardSource):
                     dump = await self._dump_fields(ctx, [])
                     db.log(f"Workday fields still flagged ({'; '.join(flagged)[:120]}); markup saved to {dump}",
                            level="warning", source=self.name, kind="apply", job_id=ctx.job.id)
-                    raise NeedsInput([(f"{ctx.job.company} Workday form — {lbl}", "", []) for lbl in flagged])
+                    raise NeedsInput([(f"{ctx.job.company} Workday form — {lbl}", "", self._unanswered.get(lbl, [])) for lbl in flagged])
             if is_review and await self._confirmed(ctx, SUCCESS_RE, timeout=25):
                 app_id = application_id(await self._page_text(ctx))
                 return ApplyResult(True, "confirmation page seen" + (f" (application {app_id})" if app_id else ""),
