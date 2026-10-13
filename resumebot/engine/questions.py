@@ -334,7 +334,7 @@ def closest_option(answer: str, options: list[str]) -> str | None:
             return low[alt]
     if "decline" in answer.lower():
         for o in options:
-            if re.search(r"decline|prefer not|don.t wish|not to (say|answer|disclose)", o, re.I):
+            if re.search(r"decline|prefer not|do(n.t| not) wish|not (to )?(say|answer|disclose|self.identify)|rather not", o, re.I):
                 return o
     contained = _containing_option(answer, options)
     if contained:

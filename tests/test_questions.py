@@ -293,3 +293,9 @@ def test_prior_capacity_checkboxes_are_no():
 def test_not_applicable_box_is_ticked():
     assert from_rules(Field("Not Applicable", "checkbox", ["Yes", "No"]), job_location="Toronto, ON") == "Yes"
     assert from_rules(Field("As a student or intern", "checkbox", ["Yes", "No"]), job_location="Toronto, ON") == "No"
+
+
+def test_decline_matches_workday_disclosure_wording():
+    from resumebot.engine.questions import closest_option
+    opts = ["Select One", "I do not belong to one of these groups (Canada)", "I do not wish to disclose (Canada)", "Indigenous Peoples (Canada)"]
+    assert closest_option("Decline to answer", opts) == "I do not wish to disclose (Canada)"
