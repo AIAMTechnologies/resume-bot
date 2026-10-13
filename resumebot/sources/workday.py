@@ -337,7 +337,10 @@ class Workday(_BoardSource):
             }
             const radios = [...f.querySelectorAll('input[type="radio"]')];
             const plain = (!prompt && !listbox && !radios.length) ? f.querySelector('input[type="text"], input:not([type]), textarea') : null;
-            if (onlyErrors && err && (radios.length || plain)) {
+            // Questionnaire free-text boxes (no <label>, question in the container): fill them proactively when
+            // required and empty, not only after Workday flags them.
+            const plainEmpty = !!plain && !(plain.value || '').trim() && !f.querySelector('label') && !plain.hasAttribute('data-rb-done');
+            if (onlyErrors ? (err && (radios.length || plain)) : (plain && required && plainEmpty)) {
                 f.setAttribute('data-rb-widget', String(i));
                 return {i, label, kind: radios.length ? 'radio' : 'text',
                         options: radios.map(r => ((f.querySelector('label[for="' + r.id + '"]')||{}).innerText||'').trim()).filter(Boolean)};
