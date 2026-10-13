@@ -325,10 +325,18 @@ class Raise(_AgencyFeed):
                        and not re.search(r"contract length|duration:", flat, re.I) else "Contract",
                        description=body, salary=rate, posted_at=_ts(j.get("date")))
 
+    # 2026-10-13 11:11: the first automated submission came back "You encountered a problem. Contact the site
+    # administrator" (the POST is rejected without a Turnstile token). Until that is understood, Raise postings become
+    # prepared cards like the other agencies; set RAISE_FORM = True to try the form again.
+    RAISE_FORM = False
+
     async def apply(self, ctx: ApplyContext) -> ApplyResult:
         """Account-less Matador form (name, email, phone, resume, privacy box, honeypot 'job-seeker') behind a
         Cloudflare Turnstile widget. The bot fills everything and submits; if Turnstile wants a human, the tab is
         handed to Ammar (🔐) like a Greenhouse code — never solved by the bot."""
+        if not self.RAISE_FORM:
+            from .base import ManualRequired
+            raise ManualRequired("Raise's form rejects automated submissions — apply from the card (account-less, 1 minute)")
         from .ats_boards import HANDOFF_MINUTES
         from ..notify import telegram
         page, job, c = ctx.page, ctx.job, answers().get("contact", {})
