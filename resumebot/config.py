@@ -117,6 +117,7 @@ class Matching(BaseModel):
     # usually a knockout). None = same bar as everything else.
     us_only_auto_apply_score: int | None = None
     outreach_score: int | None = None  # remote US-only roles at/above this become outreach cards instead of applications
+    contract_auto_apply_score: int | None = None  # contracts (matcher.is_contract) auto-apply from this score (Ammar 2026-10-13: keep applying)
     max_job_age_days: int = 21
     # Many companies cap or frown on repeat applications (Cohere: 5 per 90 days).
     max_apps_per_company_90d: int = 2

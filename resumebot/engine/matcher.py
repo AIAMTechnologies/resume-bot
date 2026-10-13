@@ -138,7 +138,11 @@ def is_contract(job: Job) -> bool:
 
 def auto_apply_bar(job: Job) -> int:
     cfg = settings().matching
-    return cfg.us_only_auto_apply_score if cfg.us_only_auto_apply_score and us_only(job) else cfg.auto_apply_score
+    if cfg.us_only_auto_apply_score and us_only(job):
+        return cfg.us_only_auto_apply_score
+    if getattr(cfg, "contract_auto_apply_score", None) and is_contract(job):
+        return cfg.contract_auto_apply_score
+    return cfg.auto_apply_score
 
 
 def level_ok(title: str, contract: bool = False) -> bool:
