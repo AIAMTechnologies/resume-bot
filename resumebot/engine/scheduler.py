@@ -7,7 +7,7 @@ from datetime import timedelta
 
 from .. import db
 from ..config import env, settings
-from ..models import utcnow
+from ..models import Job, JobStatus, utcnow
 from ..diagnostics import redact
 from ..notify import telegram
 from . import pipeline, runtime
@@ -178,8 +178,26 @@ def all_tasks() -> list[asyncio.Task]:
     return [*_always, *_automation]
 
 
+def _requeue_orphans() -> list[int]:
+    """At boot nothing can be mid-application: a job still marked APPLYING was claimed by a process that died
+    (a kill -9, a crash, a reboot). Put it back in the queue instead of leaving it frozen (2026-10-13: five jobs
+    sat as 'applying' for an hour after a direct restart)."""
+    orphans = []
+    with db.session() as s:
+        for job in s.exec(db.select(Job).where(Job.status == JobStatus.APPLYING)):
+            job.status, job.status_reason = JobStatus.QUEUED, "requeued at startup (the previous process stopped mid-application)"
+            s.add(job)
+            orphans.append(job.id)
+        s.commit()
+    if orphans:
+        db.log(f"Requeued {len(orphans)} job(s) left mid-application by the previous process: "
+               f"{', '.join(f'#{i}' for i in orphans)}", kind="system", level="warning")
+    return orphans
+
+
 async def start_background(automatic: bool) -> list[asyncio.Task]:
     """Called once at startup: always listen on Telegram; start automation if requested."""
+    _requeue_orphans()
     if not any(not t.done() for t in _always):
         _always[:] = [asyncio.create_task(telegram.poll_forever(), name="telegram")]
     if automatic:
