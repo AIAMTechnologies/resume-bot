@@ -12,6 +12,8 @@ def test_rate_text_formats():
     assert rate_text("99.79", "106.67") == "CAD 99.79–106.67/hr"
     assert rate_text(135000, 175000, "Year") == "CAD 135,000–175,000/year"
     assert rate_text(None, None) == ""
+    assert rate_text("0", "0", "per hour") == "" and rate_text(0, None) == ""   # hidden rates
+    assert rate_text("85", "95", "") == "CAD 85–95/hr" and rate_text(90000, 95000, "") == "CAD 90,000–95,000/year"
 
 
 def test_gtt_job_record_carries_rate_term_and_hybrid():
@@ -42,6 +44,8 @@ def test_raise_rate_and_location_lines():
             "Pay Rate: $75 to $98/hr IC / $75 to $84/hr CE, depending on relevant skills and experience. Security Clearance: x")
     assert RATE_LINE_RE.search(flat).group(1) == "$75 to $98/hr IC / $75 to $84/hr CE"
     assert LOCATION_LINE_RE.search(flat).group(1) == "Kincardine, ON"
+    assert LOCATION_LINE_RE.search("Title • Location: Remote, Canada • Hours: 37.5").group(1) == "Remote, Canada"
+    assert LOCATION_LINE_RE.search("Location: Toronto, ON (Onsite) Duration: 6 months").group(1) == "Toronto, ON"
     assert RATE_LINE_RE.search("Pay Rate: $67.41/hr – $77.92/hr Contract Length: 6 months").group(1) == "$67.41/hr – $77.92/hr"
     assert RATE_LINE_RE.search("Pay Rate: $90.43/hour, depending on experience").group(1) == "$90.43/hour"
     assert RATE_LINE_RE.search("Pay Rate: is based on the rate for an incorporated contractor. Description") is None

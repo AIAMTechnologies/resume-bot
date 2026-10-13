@@ -45,10 +45,23 @@ def _ts(value: str | None) -> datetime | None:
 
 def rate_text(lo, hi, per: str = "Hour", currency: str = "CAD") -> str:
     """'CAD 90–108/hr' from the feed's numbers; '' when the agency hides the rate."""
-    nums = [float(x) for x in (lo, hi) if x not in (None, "", 0)]
+    nums = []
+    for x in (lo, hi):
+        try:
+            v = float(str(x).replace(",", ""))
+        except (TypeError, ValueError):
+            continue
+        if v > 0:
+            nums.append(v)
     if not nums:
-        return ""
-    unit = "/hr" if (per or "").lower().startswith("hour") else f"/{(per or 'year').lower()}"
+        return ""  # hidden rate ("0") or none
+    per_l = (per or "").lower()
+    if "hour" in per_l or per_l in ("hr", "h"):
+        unit = "/hr"
+    elif "year" in per_l or "annual" in per_l or not per_l:
+        unit = "/year" if max(nums) >= 1000 else "/hr"  # unlabelled: a four-figure number is a salary
+    else:
+        unit = f"/{per_l.replace('per ', '').strip()}"
     fmt = lambda v: f"{v:,.0f}" if float(v).is_integer() else f"{v:,.2f}"  # noqa: E731
     span = fmt(nums[0]) if len(nums) == 1 or nums[0] == nums[-1] else f"{fmt(min(nums))}–{fmt(max(nums))}"
     return f"{currency or 'CAD'} {span}{unit}"
@@ -261,7 +274,9 @@ class _AgencyFeed(Source):
 # "Pay Rate: $90.43/hour, depending on experience", "C$28 – C$30/Hour", "$75 to $98/hr IC / $75 to $84/hr CE". Only the
 # money part is kept; a "Pay Rate: is based on ..." sentence (no figure) yields "".
 RATE_LINE_RE = re.compile(r"pay rate:?\s*((?:CA|C|US)?\$\s?\d[\d,]*(?:\.\d+)?[^\n]{0,70}?)(?=\s*(?:,|\.(?!\d)|;|depending|based on|contract length|duration|location|work arrangement|security clearance|position overview|$))", re.I)
-LOCATION_LINE_RE = re.compile(r"location:?\s*([A-Z][A-Za-z.'-]+(?:[ ,]+[A-Za-z.'-]+){0,4}?)(?=\s*(?:\(|•|,?\s(?:duration|work arrangement|pay rate|contract length|security clearance|position)\b|$))", re.I)
+# "Location: Toronto, ON Duration: ..." or "• Location: Remote, Canada • Hours: ..." — stop at a bullet, a bracket, or the
+# next "Label:" field.
+LOCATION_LINE_RE = re.compile(r"(?i:location):?\s*([^•\n(]{3,60}?)(?=\s*(?:•|\(|$)|\s+[A-Z][a-z]+(?: [A-Z][a-z]+)?:)")
 
 
 class Raise(_AgencyFeed):
@@ -305,7 +320,9 @@ class Raise(_AgencyFeed):
         link = j.get("link") or ""
         return JobData(source=self.name, external_id=str(j["id"]), company=self.company, title=title, url=link,
                        apply_url=link.rstrip("/") + "/apply/", location=location, remote=remote,
-                       employment_type="Contract" if re.search(r"contract length|duration", flat, re.I) else "",
+                       # Raise is a contract shop: anything not described as a permanent position counts as a contract.
+                       employment_type="Permanent" if re.search(r"permanent|full[- ]time position", flat, re.I)
+                       and not re.search(r"contract length|duration:", flat, re.I) else "Contract",
                        description=body, salary=rate, posted_at=_ts(j.get("date")))
 
     async def apply(self, ctx: ApplyContext) -> ApplyResult:
