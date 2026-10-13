@@ -97,8 +97,14 @@ Biggest time sinks, in order: AI tailoring (~1–3 min) > unknown questions goin
   tailored resume, the quoted rate and the agency's actual posting link; submit it there. Hays cards carry the
   recruiter's email — a direct note with the resume attached works as well as the portal.
 
-
-- Need an account → ManualRequired (you apply). Not automated.
+### Workday
+- Applied by the bot since 2026-10-12 (sources/workday.py; account per tenant, Keychain passwords, 🔐 hand-offs).
+  Taleo / iCIMS / SuccessFactors: need an account → ManualRequired (you apply). Not automated.
+- Listbox picks (Element Fleet, 2026-10-13): widget markers (`data-rb-widget`) are cleared before every scan, since
+  stale ones shadowed the real dropdown. Option pick order is the first VISIBLE exact-text match, then the
+  accessibility role `option`, then the keyboard (ArrowDown to the option's index, Enter) with a check of the
+  button's new value. Hidden copies of option labels made `.first` wait 30 s.
+- "Are you legally entitled to work in Canada?" is answered by the authorization rule ("entitled" added).
 
 ## Questions that park jobs (answer once → saved forever)
 **Personal screening questions now live in `config/answers.yaml → screening:`** (reloaded on save, no restart).
