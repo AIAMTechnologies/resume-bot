@@ -35,7 +35,7 @@ from .questions import Answerer
 ASSIST_SOURCES = {"linkedin"}
 # Company application portals: no account to protect, so the bot moves at a brisk human pace.
 BRISK_SOURCES = {"greenhouse", "lever", "ashby", "smartrecruiters", "jazzhr", "workable", "recruitee",
-                 "gtt"}  # staffing-agency feeds (sources/agencies.py) apply like boards
+                 "gtt", "raise", "randstad", "hays", "roberthalf", "procom"}  # staffing-agency feeds (sources/agencies.py)
 
 
 # ---------------- discovery ----------------

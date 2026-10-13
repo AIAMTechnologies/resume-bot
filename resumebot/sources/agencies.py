@@ -211,3 +211,436 @@ class GTT(Source):
                 return ApplyResult(True, "GTT form: submitted (form closed)", extra=self._extra())
         errors = [t.strip() for t in await page.locator("[role=alert]:visible, [class*=error i]:visible").all_inner_texts() if t.strip()]
         return ApplyResult(False, "GTT form: no confirmation; " + ("; ".join(errors[:4]) if errors else "unknown state"))
+
+
+# ── Agencies whose feeds are public but whose forms need an account or a CAPTCHA ─────────────────────────────
+# Discovery runs from the feed; the application is a prepared card (tailored resume + the actual posting link +
+# the quoted rate) that Ammar submits on the agency's site. Raise is the exception: its form is account-less.
+
+AGENCY_QUERIES = ["security", "cyber", "identity", "grc", "risk", "automation", "controls"]
+
+
+def _canada_place(city: str, region: str, country: str = "") -> str:
+    parts = [p for p in (city, region) if p]
+    return ", ".join(parts) + (f", {country}" if country and country not in ("CA", "Canada") else "")
+
+
+class _AgencyFeed(Source):
+    """Shared plumbing: a set of search terms, de-duplication by id, one card per posting."""
+    company = ""
+    manual_note = "apply on the agency's site (account or CAPTCHA required) — the card has the actual posting and the rate"
+
+    async def _search(self, client: httpx.AsyncClient, term: str) -> list[JobData]:
+        raise NotImplementedError
+
+    async def discover(self, titles: list[str]) -> list[JobData]:
+        out: dict[str, JobData] = {}
+        async with httpx.AsyncClient(headers=UA, timeout=40, follow_redirects=True) as client:
+            for term in self._terms():
+                try:
+                    for jd in await self._search(client, term):
+                        if jd.external_id not in out and _wanted(jd.title):
+                            out[jd.external_id] = jd
+                except Exception as e:  # noqa: BLE001 — one term failing shouldn't sink the run
+                    db.log(f"{self.company} search '{term}' failed: {e}", level="warning", source=self.name, kind="discover")
+                await asyncio.sleep(random.uniform(0.8, 2.0))
+        return list(out.values())
+
+    def _terms(self) -> list[str]:
+        extra = [t for t in (getattr(settings().targets, "contract_titles", []) or []) if len(t.split()) <= 3]
+        terms = AGENCY_QUERIES + random.sample(extra, k=min(3, len(extra))) if extra else AGENCY_QUERIES
+        return list(dict.fromkeys(terms))
+
+    async def apply(self, ctx: ApplyContext) -> ApplyResult:
+        from .base import ManualRequired
+        raise ManualRequired(self.manual_note)
+
+
+# ── Raise (formerly Ian Martin) — raise.jobs, WordPress + Matador (Bullhorn/Salesforce sync) ────────────────
+
+# "Pay Rate: $90.43/hour, depending on experience", "C$28 – C$30/Hour", "$75 to $98/hr IC / $75 to $84/hr CE". Only the
+# money part is kept; a "Pay Rate: is based on ..." sentence (no figure) yields "".
+RATE_LINE_RE = re.compile(r"pay rate:?\s*((?:CA|C|US)?\$\s?\d[\d,]*(?:\.\d+)?[^\n]{0,70}?)(?=\s*(?:,|\.(?!\d)|;|depending|based on|contract length|duration|location|work arrangement|security clearance|position overview|$))", re.I)
+LOCATION_LINE_RE = re.compile(r"location:?\s*([A-Z][A-Za-z.'-]+(?:[ ,]+[A-Za-z.'-]+){0,4}?)(?=\s*(?:\(|•|,?\s(?:duration|work arrangement|pay rate|contract length|security clearance|position)\b|$))", re.I)
+
+
+class Raise(_AgencyFeed):
+    name = "raise"
+    company = "Raise (Ian Martin)"
+    base = "https://raise.jobs"
+    manual_note = "Raise form needs the Turnstile check completed"
+    COUNTRY_CANADA = 2606  # matador-countries term id
+
+    async def _search(self, client: httpx.AsyncClient, term: str) -> list[JobData]:
+        out: list[JobData] = []
+        for page in (1, 2):
+            r = await client.get(f"{self.base}/wp-json/wp/v2/matador-job-listings",
+                                 params={"search": term, "per_page": 50, "page": page, "matador-countries": self.COUNTRY_CANADA,
+                                         "_fields": "id,date,link,title,excerpt,content"})
+            if r.status_code == 400:  # past the last page
+                break
+            r.raise_for_status()
+            rows = r.json()
+            for j in rows:
+                out.append(self._job(j))
+            if page >= int(r.headers.get("X-WP-TotalPages", "1") or 1):
+                break
+        return out
+
+    def _job(self, j: dict) -> JobData:
+        import html as _html
+        title = _html.unescape(re.sub(r"<[^>]+>", "", (j.get("title") or {}).get("rendered", ""))).strip()
+        body = strip_html((j.get("content") or {}).get("rendered", ""))
+        flat = re.sub(r"\s+", " ", body)
+        rate = ""
+        m = RATE_LINE_RE.search(flat)
+        if m:
+            rate = m.group(1).strip(" .,;")
+        loc = LOCATION_LINE_RE.search(flat)
+        location = loc.group(1).strip(" .,;") if loc else "Canada"
+        if len(location) > 50 or not re.search(r"[A-Za-z]{3}", location):
+            location = "Canada"
+        work = re.search(r"work arrangement:?\s*([^\n]{3,40}?)(?:\s(?:pay rate|duration|contract length|security)\b|$)", flat, re.I)
+        remote = bool(re.search(r"\bremote\b", (work.group(1) if work else "") + " " + location, re.I))
+        link = j.get("link") or ""
+        return JobData(source=self.name, external_id=str(j["id"]), company=self.company, title=title, url=link,
+                       apply_url=link.rstrip("/") + "/apply/", location=location, remote=remote,
+                       employment_type="Contract" if re.search(r"contract length|duration", flat, re.I) else "",
+                       description=body, salary=rate, posted_at=_ts(j.get("date")))
+
+    async def apply(self, ctx: ApplyContext) -> ApplyResult:
+        """Account-less Matador form (name, email, phone, resume, privacy box, honeypot 'job-seeker') behind a
+        Cloudflare Turnstile widget. The bot fills everything and submits; if Turnstile wants a human, the tab is
+        handed to Ammar (🔐) like a Greenhouse code — never solved by the bot."""
+        from .ats_boards import HANDOFF_MINUTES
+        from ..notify import telegram
+        page, job, c = ctx.page, ctx.job, answers().get("contact", {})
+        await page.goto(job.apply_url or job.url.rstrip("/") + "/apply/", wait_until="domcontentloaded", timeout=45_000)
+        await ctx.human.pause(1.5, 3.0)
+        try:
+            btn = page.locator("button.wcc-btn-reject, button[aria-label='Reject All']")
+            if await btn.count():
+                await btn.first.click(timeout=3000)
+        except Exception:  # noqa: BLE001
+            pass
+        form = page.locator("form#matador-application-form")
+        if not await form.count():
+            from .base import PostingClosed
+            if re.search(r"no longer available|position (has been )?filled|not found", await page.evaluate("document.body.innerText"), re.I):
+                raise PostingClosed(page.url)
+            return ApplyResult(False, "Raise application form not found")
+        name = " ".join(x for x in (c.get("first_name"), c.get("last_name")) if x)
+        await form.locator("input[name=name]").fill(name)
+        await form.locator("input[name=email]").fill(c.get("email", ""))
+        if c.get("phone"):
+            await form.locator("input[name=phone]").fill(c["phone"])
+        await form.locator("input[name=resume]").set_input_files(str(ctx.materials.resume_pdf))
+        box = form.locator("input[name='privacy_policy_opt_in[]']")
+        if await box.count() and not await box.first.is_checked():
+            await box.first.check(force=True)
+        if ctx.dry_run:
+            return ApplyResult(False, "dry run: Raise form filled, not submitted")
+        await ctx.human.pause(2.0, 4.0)  # Turnstile usually clears itself while the form is being filled
+        await form.locator("input#matador-submit, input[name=matador-submit]").click()
+        success = r"thank you for (applying|your application)|application (has been |was )?(submitted|received)|we('ve| have) received"
+        for _ in range(10):
+            await asyncio.sleep(2)
+            if re.search(success, await page.evaluate("document.body.innerText"), re.I):
+                return ApplyResult(True, "Raise: confirmation seen", extra=self._extra())
+        text = await page.evaluate("document.body.innerText")
+        if re.search(r"turnstile|captcha|verify you are human|complete the (security )?check", text, re.I) or await form.count():
+            try:
+                await page.bring_to_front()
+            except Exception:  # noqa: BLE001
+                pass
+            db.log(f"🔐 Waiting for you: Raise wants the Turnstile check for {job.title} — in the open Chrome tab, "
+                   f"complete it and click Submit Application ({HANDOFF_MINUTES} min)", level="warning",
+                   source=self.name, kind="apply", job_id=job.id)
+            await telegram.send(f"🔐 <b>Raise</b> — {job.title}\nThe form is filled in Chrome on your Mac; the Turnstile "
+                                f"check needs you. Complete it and click <b>Submit Application</b>. I'll wait {HANDOFF_MINUTES} minutes.")
+            for _ in range(HANDOFF_MINUTES * 30):
+                await asyncio.sleep(2)
+                if re.search(success, await page.evaluate("document.body.innerText"), re.I):
+                    return ApplyResult(True, "Raise: submitted after you completed the check", extra=self._extra())
+            return ApplyResult(False, f"Turnstile check not completed within {HANDOFF_MINUTES} min")
+        return ApplyResult(False, "Raise: no confirmation after submit")
+
+    def _extra(self) -> dict:
+        return {"answers": {"Expected rate": answers().get("logistics", {}).get("desired_hourly_contract_cad", "")}}
+
+
+# ── Randstad Canada — randstad.ca, server-rendered search with the Elasticsearch hits embedded ──────────────
+
+class Randstad(_AgencyFeed):
+    name = "randstad"
+    company = "Randstad Canada"
+    base = "https://www.randstad.ca"
+    manual_note = "Randstad's apply form needs an account/CAPTCHA — submit from the card"
+
+    max_details_per_run = 40
+
+    async def discover(self, titles: list[str]) -> list[JobData]:
+        jobs = await super().discover(titles)
+        # Search hits carry a ~500-character description; the detail page embeds the full one (jobData).
+        with db.session() as s:
+            from sqlmodel import select
+            from ..models import Job
+            known = set(s.exec(select(Job.external_id).where(Job.source == self.name)))
+        fresh = [j for j in jobs if j.external_id not in known][: self.max_details_per_run]
+        async with httpx.AsyncClient(headers=UA, timeout=40, follow_redirects=True) as client:
+            for jd in fresh:
+                try:
+                    r = await client.get(jd.url)
+                    r.raise_for_status()
+                    full = self.parse(r.text, key="jobData")
+                    if full and len(full[0].description) > len(jd.description):
+                        jd.description = full[0].description
+                except Exception as e:  # noqa: BLE001 — the short text still scores
+                    db.log(f"Randstad detail failed for {jd.title}: {e}", level="warning", source=self.name, kind="discover")
+                await asyncio.sleep(random.uniform(0.6, 1.5))
+        return jobs
+
+    async def _search(self, client: httpx.AsyncClient, term: str) -> list[JobData]:
+        out: list[JobData] = []
+        slug = re.sub(r"[^a-z0-9]+", "-", term.lower()).strip("-")
+        for page in (1, 2):
+            url = f"{self.base}/jobs/contract/q-{slug}/" + (f"page-{page}/" if page > 1 else "")
+            r = await client.get(url)
+            if r.status_code == 404:
+                break
+            r.raise_for_status()
+            hits = self.parse(r.text)
+            out += hits
+            if len(hits) < 30:
+                break
+        return out
+
+    def parse(self, html_text: str, key: str = "searchResults") -> list[JobData]:
+        import json
+        i = html_text.find("__ROUTE_DATA__")
+        if i < 0:
+            return []
+        data, _ = json.JSONDecoder().raw_decode(html_text[html_text.find("{", i):])
+        hits = ((data.get(key) or {}).get("hits") or {}).get("hits") or []
+        out = []
+        for h in hits:
+            s = h.get("_source") or {}
+            ji, jl, sal, jd = s.get("JobInformation") or {}, s.get("JobLocation") or {}, s.get("Salary") or {}, s.get("JobDates") or {}
+            bx = s.get("BlueXSanitized") or {}
+            jid = str(h.get("_id") or "")
+            if not jid or not ji.get("Title"):
+                continue
+            path = f"/jobs/{bx.get('Title', '')}_{bx.get('City', '')}_{jid}/"
+            m = re.search(r'"url":"(/jobs/[^"]+)"', s.get("dataLayerApplyClick") or "")
+            if m:
+                path = m.group(1)
+            per = (sal.get("CompensationType") or "").lower()
+            unit = "Hour" if "hour" in per else ("Year" if "year" in per or "annual" in per else per.replace("per ", "").title() or "Year")
+            rate = "" if sal.get("HideSalaryMin") == "true" and sal.get("HideSalaryMax") == "true" else \
+                rate_text(sal.get("SalaryMin"), sal.get("SalaryMax"), unit, "CAD")
+            desc = strip_html(ji.get("Description") or "")
+            head = [f"Job type: {ji['JobType']}" if ji.get("JobType") else "", f"Duration: {ji['Duration']}" if ji.get("Duration") else "",
+                    f"Pay rate: {rate}" if rate else ""]
+            out.append(JobData(
+                source=self.name, external_id=jid, company=self.company, title=str(ji["Title"]).strip(),
+                url=self.base + path, apply_url=self.base + path,
+                location=_canada_place(jl.get("City") or "", jl.get("Region") or ""), remote=bool(re.search(r"\bremote\b", desc[:600], re.I)),
+                employment_type=ji.get("JobType") or "", description="\n".join(x for x in head if x) + "\n\n" + desc,
+                salary=rate, posted_at=_ts(jd.get("DateCreated"))))
+        return out
+
+
+# ── Hays Canada — mapi.hays.com (anonymous token, then search) ────────────────────────────────────────────
+
+class Hays(_AgencyFeed):
+    name = "hays"
+    company = "Hays Canada"
+    api = "https://mapi.hays.com/jobportalapi"
+    manual_note = "Hays applications go through their portal account — submit from the card (recruiter email is in the posting text)"
+
+    async def _token(self, client: httpx.AsyncClient) -> tuple[str, str]:
+        r = await client.post(f"{self.api}/ext/ns/ca/en/jobportal/usermanagement/create/v1/token", json={},
+                              headers={"Content-Type": "application/json"})
+        r.raise_for_status()
+        d = r.json().get("data") or {}
+        return d.get("token", ""), d.get("userSession", "")
+
+    async def discover(self, titles: list[str]) -> list[JobData]:
+        out: dict[str, JobData] = {}
+        async with httpx.AsyncClient(headers=UA, timeout=40) as client:
+            try:
+                token, session = await self._token(client)
+            except Exception as e:  # noqa: BLE001
+                db.log(f"Hays token failed: {e}", level="warning", source=self.name, kind="discover")
+                return []
+            hdr = {"Authorization": f"Bearer {token}", "x-session": session, "x-auth": "3445567779875544",
+                   "activityurl": "/job-search", "Content-Type": "application/json", "Origin": "https://www.hays.ca"}
+            for term in self._terms():
+                for job_type in ("C", "P"):  # contracts first, permanent too (manager roles with posted salaries)
+                    body = {"facetLocation": "", "flexibleWorking": "false", "fullTime": "false", "industry": [], "isSponsored": False,
+                            "jobType": [job_type], "partTime": "false", "query": term, "locations": "", "salMax": "", "salMin": "",
+                            "sortType": "", "specialismId": "", "subSpecialismId": "", "typeOnlyFilter": "", "userAgent": "-Desktop",
+                            "radius": 100, "isCrossCountry": True, "isResponseCountry": False, "responseSiteLocale": "",
+                            "pageToken": "0", "jobId": "", "jobRefrence": "", "crossCountryUrl": "", "payType": "", "type": "search",
+                            "cookieDomain": ".hays.ca"}
+                    try:
+                        r = await client.post(f"{self.api}/int/s/ca/en/jobportal/job/browse/v1/jobsweb", json=body, headers=hdr)
+                        r.raise_for_status()
+                        for j in ((r.json().get("data") or {}).get("result") or {}).get("jobs") or []:
+                            jd = self._job(j)
+                            if jd and jd.external_id not in out and _wanted(jd.title):
+                                out[jd.external_id] = jd
+                    except Exception as e:  # noqa: BLE001
+                        db.log(f"Hays search '{term}' ({job_type}) failed: {e}", level="warning", source=self.name, kind="discover")
+                    await asyncio.sleep(random.uniform(0.8, 1.8))
+        return list(out.values())
+
+    def _job(self, j: dict) -> JobData | None:
+        nf = {k: (v.get("values") or [""])[0] for k, v in (j.get("nonFilterableCustomFields") or {}).items() if isinstance(v, dict)}
+        jid = nf.get("JobId") or ""
+        if not jid:
+            return None
+        per = (nf.get("CompensationType") or "").lower()
+        unit = "Hour" if per.startswith("hour") else "Year"
+        rate = rate_text((j.get("compensationAmountMin") or {}).get("units"), (j.get("compensationAmountMax") or {}).get("units"), unit,
+                         nf.get("SalaryCurrency") or "CAD")
+        contract = nf.get("xjobType") == "C"
+        desc = strip_html(j.get("description") or j.get("responsibilities") or "")
+        head = [f"Job type: {'Contract' if contract else 'Permanent'}", f"Pay rate: {rate}" if rate else "",
+                f"Recruiter: {nf.get('JobOwnerName', '')} {nf.get('ConsultantEmail', '')}".strip()]
+        pub = j.get("publishDate") or {}
+        posted = None
+        if pub.get("year"):
+            posted = datetime(int(pub["year"]), int(pub["month"]), int(pub["day"]), tzinfo=timezone.utc)
+        url = j.get("jobRequisitionId") or f"https://www.hays.ca/job-detail/{jid}"
+        location = j.get("location") or ", ".join(j.get("locations") or [])
+        return JobData(source=self.name, external_id=jid, company=self.company, title=(j.get("title") or "").strip(), url=url,
+                       apply_url=url, location=f"{location}, Canada" if "canada" not in location.lower() else location,
+                       remote=bool(j.get("allowTelecommute")) or bool(re.search(r"\bremote\b", location, re.I)),
+                       employment_type="Contract" if contract else "Permanent",
+                       description="\n".join(x for x in head if x) + "\n\n" + desc, salary=rate, posted_at=posted)
+
+
+# ── Robert Half Canada — jobSearchServlet (structured hourly rates for Temp roles) ───────────────────────────
+
+class RobertHalf(_AgencyFeed):
+    name = "roberthalf"
+    company = "Robert Half"
+    manual_note = "Robert Half's apply flow is behind reCAPTCHA — submit from the card"
+
+    async def _search(self, client: httpx.AsyncClient, term: str) -> list[JobData]:
+        body = {"country": "CA", "keywords": term, "location": "", "distance": "50", "remote": "No", "remoteText": "",
+                "languagecodes": [], "source": ["Salesforce"], "city": [], "emptype": ["Temp", "Temp to Perm"], "lobid": [],
+                "jobtype": "", "postedwithin": "", "timetype": "", "pagesize": 50, "pagenumber": 1, "sortby": "RELEVANCE_DESC",
+                "mode": "", "payratemin": 0, "includedoe": ""}
+        r = await client.post("https://www.roberthalf.com/bin/jobSearchServlet", json=body,
+                              headers={"Content-Type": "application/json", "Origin": "https://www.roberthalf.com",
+                                       "Referer": "https://www.roberthalf.com/ca/en/jobs"})
+        r.raise_for_status()
+        return [self._job(j) for j in r.json().get("jobs") or [] if j.get("unique_job_number")]
+
+    def _job(self, j: dict) -> JobData:
+        per = (j.get("payrate_period") or "").lower()
+        rate = rate_text(j.get("payrate_min") or None, j.get("payrate_max") or None, "Hour" if per.startswith("hour") else "Year",
+                         j.get("salary_currency") or "CAD")
+        desc = strip_html((j.get("description") or "") + "\n" + (j.get("skills") or ""))
+        head = [f"Job type: {j.get('emptype', '')}", f"Pay rate: {rate}" if rate else "",
+                f"Term: {str(j.get('date_start', ''))[:10]} to {str(j.get('date_end', ''))[:10]}" if j.get("date_start") else ""]
+        return JobData(source=self.name, external_id=str(j["unique_job_number"]), company=self.company,
+                       title=(j.get("jobtitle") or "").strip(), url=j.get("job_detail_url") or "", apply_url=j.get("job_detail_url") or "",
+                       location=_canada_place(j.get("city") or "", j.get("stateprovince") or ""),
+                       remote=(j.get("remote") or "").lower() in ("yes", "true"), employment_type=j.get("emptype") or "",
+                       description="\n".join(x for x in head if x) + "\n\n" + desc, salary=rate, posted_at=_ts(j.get("date_posted")))
+
+
+# ── Procom — myprocom-portal.procomservices.com (server-rendered cards; JSON-LD on the detail page) ─────────
+
+class Procom(_AgencyFeed):
+    name = "procom"
+    company = "Procom"
+    base = "https://myprocom-portal.procomservices.com"
+    manual_note = "Procom applications need a portal account — submit from the card"
+    max_details_per_run = 80
+
+    async def discover(self, titles: list[str]) -> list[JobData]:
+        out: dict[str, JobData] = {}
+        details = 0
+        async with httpx.AsyncClient(headers={**UA, "Accept": "text/html"}, timeout=40, follow_redirects=True) as client:
+            with db.session() as s:
+                from sqlmodel import select
+                from ..models import Job
+                known = set(s.exec(select(Job.external_id).where(Job.source == self.name)))
+            for term in self._terms():
+                for page in (1, 2):
+                    try:
+                        r = await client.get(f"{self.base}/jobs", params={"keyword": term, "page": page})
+                        r.raise_for_status()
+                        cards = self.parse_cards(r.text)
+                    except Exception as e:  # noqa: BLE001
+                        db.log(f"Procom search '{term}' failed: {e}", level="warning", source=self.name, kind="discover")
+                        break
+                    for jd in cards:
+                        if jd.external_id in out or not _wanted(jd.title):
+                            continue
+                        if jd.external_id not in known and details < self.max_details_per_run:
+                            try:
+                                d = await client.get(jd.url)
+                                d.raise_for_status()
+                                self.enrich(jd, d.text)
+                            except Exception as e:  # noqa: BLE001
+                                db.log(f"Procom detail failed for {jd.title}: {e}", level="warning", source=self.name, kind="discover")
+                            details += 1
+                            await asyncio.sleep(random.uniform(0.6, 1.5))
+                        out[jd.external_id] = jd
+                    if len(cards) < 20:
+                        break
+                    await asyncio.sleep(random.uniform(0.8, 2.0))
+        return list(out.values())
+
+    def parse_cards(self, html_text: str) -> list[JobData]:
+        import html as _html
+        text = re.sub(r"<style[^>]*>.*?</style>", "", html_text, flags=re.S)
+        out = []
+        for jid, body in re.findall(r'<article[^>]*data-job-id="([^"]+)"[^>]*>(.*?)</article>', text, re.S):
+            bits = [_html.unescape(x).strip() for x in re.sub(r"<[^>]+>", "|", body).split("|") if x.strip()]
+            href = re.search(r'href="(/jobs/[^"]+)"', body)
+            when = re.search(r'dateTime="([^"]+)"', body)
+            if not href or len(bits) < 4:
+                continue
+            work = bits[0] if bits[0] in ("Remote", "Hybrid", "On-site", "Onsite", "On-Site") else ""
+            title = bits[1] if work else bits[0]
+            rate = next((b for b in bits if re.search(r"\$\s?\d", b)), "")
+            place = next((b for b in bits if re.search(r", [A-Z]{2}$", b)), "")
+            client = bits[2] if work else bits[1]
+            if rate and "USD" in rate or re.search(r", (AL|AK|AZ|AR|CA|CO|CT|DE|FL|GA|HI|ID|IL|IN|IA|KS|KY|LA|ME|MD|MA|MI|MN|MS|MO|MT|NE|NV|NH|NJ|NM|NY|NC|ND|OH|OK|OR|PA|RI|SC|SD|TN|TX|UT|VT|VA|WA|WV|WI|WY)$", place) and "CAD" not in rate:
+                continue  # US postings (USD rates / US states): not the contract track
+            rate = re.sub(r"\s*CAD\s*", " ", rate.replace("$", "")).strip()
+            rate = f"CAD {rate}" if rate else ""
+            out.append(JobData(source=self.name, external_id=jid, company=self.company if client in ("Procom", "") else f"Procom ({client})",
+                               title=title, url=self.base + href.group(1), apply_url=self.base + href.group(1),
+                               location=f"{place} ({work})" if work and place else place or work, remote=work == "Remote",
+                               employment_type="Contract", salary=rate, posted_at=_ts(when.group(1) if when else None),
+                               description=f"Pay rate: {rate}" if rate else ""))
+        return out
+
+    def enrich(self, jd: JobData, html_text: str) -> None:
+        import json
+        for m in re.finditer(r'<script type="application/ld\+json">(.*?)</script>', html_text, re.S):
+            try:
+                d = json.loads(m.group(1))
+            except ValueError:
+                continue
+            if d.get("@type") != "JobPosting":
+                continue
+            desc = strip_html(d.get("description") or "")
+            bs = (d.get("baseSalary") or {}).get("value") or {}
+            if bs.get("minValue") or bs.get("maxValue"):
+                jd.salary = rate_text(bs.get("minValue"), bs.get("maxValue"), "Hour" if (bs.get("unitText") or "").upper() == "HOUR" else "Year",
+                                      (d.get("baseSalary") or {}).get("currency") or "CAD")
+            addr = (d.get("jobLocation") or {}).get("address") or {}
+            if addr.get("addressLocality"):
+                jd.location = _canada_place(addr.get("addressLocality", ""), addr.get("addressRegion", ""), addr.get("addressCountry", ""))
+            jd.employment_type = "Contract" if (d.get("employmentType") or "").upper() in ("CONTRACTOR", "TEMPORARY") else (d.get("employmentType") or jd.employment_type)
+            jd.description = (f"Pay rate: {jd.salary}\n\n" if jd.salary else "") + desc
+            jd.posted_at = _ts(d.get("datePosted")) or jd.posted_at
+            return
