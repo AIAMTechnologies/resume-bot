@@ -34,8 +34,8 @@ from .questions import Answerer
 # Sources where the bot prepares everything and you click submit (never automated in a browser).
 ASSIST_SOURCES = {"linkedin"}
 # Company application portals: no account to protect, so the bot moves at a brisk human pace.
-BRISK_SOURCES = {"greenhouse", "lever", "ashby", "smartrecruiters", "jazzhr", "workable", "recruitee",
-                 "gtt", "raise", "randstad", "hays", "roberthalf", "procom"}  # staffing-agency feeds (sources/agencies.py)
+AGENCY_SOURCES = {"gtt", "raise", "randstad", "hays", "roberthalf", "procom"}  # staffing-agency feeds (sources/agencies.py)
+BRISK_SOURCES = {"greenhouse", "lever", "ashby", "smartrecruiters", "jazzhr", "workable", "recruitee"} | AGENCY_SOURCES
 
 
 # ---------------- discovery ----------------
@@ -263,8 +263,10 @@ def next_job(source_name: str) -> Job | None:
             db.log(f"Not applying to {job.title} @ {job.company}: {job.status_reason}",
                    source=source_name, kind="apply", job_id=job.id)
             continue
-        # Staffing agencies post many clients' roles under one name: contracts don't count against the cap.
-        if cap and not matcher.is_contract(job) and company_recent_count(job.company) >= cap:
+        # Staffing agencies post many clients' roles under one name: agency postings and contracts don't count
+        # against the per-company cap (2026-10-13: a Procom card was blocked by three earlier Procom cards).
+        if cap and job.source not in AGENCY_SOURCES and not matcher.is_contract(job) \
+                and company_recent_count(job.company) >= cap:
             job.status, job.status_reason = JobStatus.SKIPPED, f"company cap ({cap} per 90 days) reached"
             db.save(job)
             db.log(f"Skipped {job.title} @ {job.company}: already applied {cap}x in 90 days",
