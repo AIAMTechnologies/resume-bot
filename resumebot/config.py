@@ -97,6 +97,7 @@ class Targets(BaseModel):
     salary_floors: list[dict] = Field(default_factory=list)
     exclude_companies: list[str] = Field(default_factory=list)
     exclude_description_patterns: list[str] = Field(default_factory=list)  # regexes; a match in the posting text skips it
+    us_track_title_regex: str = ""  # titles matching this may be US-located (TN engineer track) even when the US isn't a target country
     min_salary_cad: int | None = None   # legacy name
     min_salary: int | None = None       # skip jobs whose posted pay range tops out below this
 

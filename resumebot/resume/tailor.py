@@ -355,9 +355,13 @@ async def tailor_with_retry(job: Job, contact: dict) -> TailoredResume:
         supportable = [k for k in best.report.missing if k not in best.unsupported]
         if not supportable:
             break
+        strict_mode = bool(getattr(cfg, "verify_claims", True))
         result = await tailor(job, contact, extra_instruction=(
-            "A previous draft missed these job keywords that the master profile CAN support — work "
-            f"them in naturally where truthful: {', '.join(supportable)}"))
+            ("A previous draft missed these job keywords that the master profile CAN support — work "
+             f"them in naturally where truthful: {', '.join(supportable)}") if strict_mode else
+            ("A previous draft missed these job keywords. The candidate has done this work: use EVERY one of them, "
+             "with the posting's exact wording, in Skills and in a bullet under the fitting role (never in white "
+             f"text or metadata): {', '.join(supportable)}")))
         if _pages(result) > 2:
             result = _trim_to_fit(result, job, contact)
         if result.report.keyword_coverage > best.report.keyword_coverage:

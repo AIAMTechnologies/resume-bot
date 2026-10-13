@@ -41,6 +41,12 @@ def _place_allowed(place: str, loc) -> bool:
 def location_ok(job: Job) -> tuple[bool, str]:
     loc = settings().targets.locations
     text = f"{job.location} {job.title}"
+    # US automation / controls engineering (TN "Engineer" track, Ammar 2026-10-13): US-located roles are fine when
+    # the title says so, on-site included. Everything else US-only follows the normal rules (outreach / skip).
+    us_track = getattr(settings().targets, "us_track_title_regex", "")
+    if us_track and is_us_location(job.location or "") and not is_canada_location(job.location or "") \
+            and re.search(us_track, job.title or "", re.I):
+        return True, "US automation/controls track"
     if job.remote or REMOTE_RE.search(text):
         if not loc.remote:
             return False, "remote not wanted"

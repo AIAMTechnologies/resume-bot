@@ -217,3 +217,17 @@ def test_remote_us_only_roles_are_outreach_candidates_and_clearance_roles_are_sk
                   url="u", location="Toronto, ON", description="Must hold an active security clearance.")
     ok, why = matcher.prefilter(cleared)
     assert not ok and "requires" in why
+
+
+def test_us_automation_titles_pass_location_even_when_only_canada_is_targeted(monkeypatch):
+    from types import SimpleNamespace
+    from resumebot.engine import matcher
+    from resumebot.models import Job
+    base = matcher.settings()
+    tgt = base.targets.model_copy(update={"us_track_title_regex": "automation|controls? engineer|plc|scada"})
+    tgt.locations.countries = ["Canada"]
+    monkeypatch.setattr(matcher, "settings", lambda: SimpleNamespace(targets=tgt, matching=base.matching))
+    ok, why = matcher.location_ok(Job(source="greenhouse", external_id="u:1", company="Acme", title="Controls Engineer", url="u", location="Montezuma, Iowa, US"))
+    assert ok and "track" in why
+    ok, _ = matcher.location_ok(Job(source="greenhouse", external_id="u:2", company="Acme", title="Security Manager", url="u", location="Austin, TX"))
+    assert not ok
