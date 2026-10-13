@@ -753,7 +753,7 @@ class Workday(_BoardSource):
         # Resume autofill sometimes drops resume text into the address block (Interac: "24/7 Operations"): the
         # address always comes from config, so overwrite whatever is there.
         contact = answers().get("contact", {}) or {}
-        for name, key in (("addressLine1", "address_line1"), ("addressLine2", "address_line2"), ("city", "city"),
+        for name, key in (("addressLine1", "address"), ("addressLine2", "address_line2"), ("city", "city"),
                           ("postalCode", "postal_code")):
             want = str(contact.get(key) or "").strip()
             if not want:
