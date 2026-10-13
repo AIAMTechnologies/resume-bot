@@ -22,3 +22,7 @@ def test_declined_terms_are_remembered(monkeypatch):
     assert not gaps.declined("Archer")
     store[gaps.KV_NO] = [gaps.norm("Archer")]
     assert gaps.declined("Archer")
+
+
+def test_digest_text_runs():
+    assert isinstance(gaps.digest_text(), str)

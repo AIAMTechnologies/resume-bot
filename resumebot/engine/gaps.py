@@ -181,7 +181,7 @@ def digest_text(limit: int = 15) -> str:
         return ""
     counts = db.kv_get("profile_gap_counts", {}) or {}
     with db.session() as s:
-        live = {j.id for j in s.exec(select(Job.id).where(Job.status.in_([JobStatus.QUEUED, JobStatus.MANUAL, JobStatus.REVIEW])))}
+        live = set(s.exec(select(Job.id).where(Job.status.in_([JobStatus.QUEUED, JobStatus.MANUAL, JobStatus.REVIEW]))).all())
     rows = []
     for key, item in pending.items():
         entry = counts.get(key) or {}
