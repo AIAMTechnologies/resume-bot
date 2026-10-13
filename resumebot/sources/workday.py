@@ -290,7 +290,8 @@ class Workday(_BoardSource):
         try:
             labels = await ctx.page.evaluate("""() => [...document.querySelectorAll('[data-automation-id^="formField-"]')]
                 .filter(f => f.querySelector('[data-automation-id="errorMessage"], [data-automation-id="inputAlert"], [aria-invalid="true"]'))
-                .map(f => (f.querySelector('label') || {}).innerText || f.getAttribute('data-automation-id')).map(t => t.replace(/\\*/g,'').trim())""")
+                .map(f => (f.querySelector('label') || {}).innerText || (f.querySelector('legend, [data-automation-id="richText"]') || {}).innerText
+                          || f.getAttribute('data-automation-id')).map(t => t.replace(/\\*/g,'').replace(/\\s+/g,' ').trim())""")
         except Exception:  # noqa: BLE001
             pass
         text = await self._page_text(ctx)
@@ -300,7 +301,10 @@ class Workday(_BoardSource):
     async def _fix_widgets(self, ctx: ApplyContext, only_errors: bool) -> list[str]:
         """Workday's own widgets, which the generic filler can't drive: searchable prompts (type → pick from the list)
         and listbox buttons (click → pick). Fills empty required ones (or only the flagged ones). Returns labels fixed."""
-        js = """(onlyErrors) => [...document.querySelectorAll('[data-automation-id^="formField-"]')].map((f, i) => {
+        # Markers are positional; clear the previous pass's first, or a stale "0" earlier in the DOM shadows the real
+        # widget (Element Fleet 2026-10-13: the work-authorization dropdown timed out twice).
+        js = """(onlyErrors) => { document.querySelectorAll('[data-rb-widget]').forEach(e => e.removeAttribute('data-rb-widget'));
+            return [...document.querySelectorAll('[data-automation-id^="formField-"]')].map((f, i) => {
             const clean = t => (t || '').replace(/\\*/g, ' ').replace(/\\bSelect One\\b/g, ' ').replace(/Error:.*$/s, ' ').replace(/\\s+/g, ' ').trim();
             let label = clean((f.querySelector('label') || {}).innerText);
             if (!label) {  // questionnaire items: the question text sits in the container, above the control
@@ -358,7 +362,7 @@ class Workday(_BoardSource):
             if (onlyErrors ? !err : !(required && empty)) return null;
             f.setAttribute('data-rb-widget', String(i));
             return {i, label, kind: prompt ? 'prompt' : 'listbox'};
-        }).filter(Boolean)"""
+        }).filter(Boolean); }"""
         try:
             widgets = await ctx.page.evaluate(js, only_errors)
         except Exception as error:  # noqa: BLE001
@@ -450,8 +454,9 @@ class Workday(_BoardSource):
                 guess = ""
                 if wdg["kind"] == "listbox":
                     btn = box.locator('button[aria-haspopup="listbox"]').first
-                    await btn.scroll_into_view_if_needed()
-                    await btn.click()
+                    await ctx.page.keyboard.press("Escape")  # a dropdown left open by the previous widget covers this one
+                    await btn.scroll_into_view_if_needed(timeout=10_000)
+                    await btn.click(timeout=10_000)
                     await ctx.human.pause(1.5, 2.5)
                     controls = await btn.get_attribute("aria-controls")
                     opts_loc = ctx.page.locator(

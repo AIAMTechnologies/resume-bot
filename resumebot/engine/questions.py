@@ -98,7 +98,7 @@ RULES: list[tuple[str, str]] = [
     # "Are you legally eligible to work … and if so, do you require visa sponsorship?" — one question, two facts.
     (r"(eligible|authori[sz]ed|right to work).{0,200}sponsor", "__eligibility_and_sponsorship"),
     (r"sponsor", "__sponsorship"),
-    (r"(legally )?(authori[sz]ed|eligible|permit).{0,40}work", "__authorization"),
+    (r"(legally )?(authori[sz]ed|eligible|entitled|permit).{0,40}work", "__authorization"),
     (r"relocat", "work_authorization.willing_to_relocate"),
     (r"notice period", "logistics.notice_period"),
     (r"(earliest|when can you|available to) start|start date|availability", "logistics.earliest_start"),
