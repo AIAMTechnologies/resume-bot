@@ -765,7 +765,7 @@ class Workday(_BoardSource):
                 await inp.press("Tab")
                 answers_log[name] = want
         # Only the real phone input: id^="phoneNumber" also matches the country-code search box and the extension.
-        phone = await self._visible(ctx.page.locator('input[name="phoneNumber"], input[data-automation-id="phone-number"]'))
+        phone = await self._visible(ctx.page.locator('input[name="phoneNumber"], [data-automation-id="formField-phoneNumber"] input:not([type="hidden"]), input[data-automation-id="phone-number"]'))
         if phone is not None:
             raw = re.sub(r"\D", "", (answers().get("contact", {}) or {}).get("phone", ""))
             national = raw[-10:] if len(raw) >= 10 else raw
