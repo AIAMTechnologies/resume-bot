@@ -347,7 +347,16 @@ class Workday(_BoardSource):
             label = wdg["label"] or "Select"
             try:
                 if wdg["kind"] == "date":
-                    value = self._row_date(wdg) or await ctx.answer(Field(label, "date", None, True))  # "MM/DD/YYYY"
+                    value = self._row_date(wdg)
+                    if value == "present":
+                        # Current role: tick "I currently work here" instead of an end date.
+                        cb = ctx.page.locator(f'[data-fkit-id="{wdg.get("row")}--currentlyWorkHere"] input[type="checkbox"]')
+                        if await cb.count() and not await cb.first.is_checked():
+                            await cb.first.check(force=True)
+                            await ctx.human.pause(0.5, 1)
+                            fixed.append(label)
+                        continue
+                    value = value or await ctx.answer(Field(label, "date", None, True))  # "MM/DD/YYYY"
                     m = re.match(r"(\d{1,2})/(\d{1,2})/(\d{4})", value or "")
                     if not m:
                         continue
@@ -358,9 +367,11 @@ class Workday(_BoardSource):
                             continue
                         inp = box.locator(f'[data-automation-id="dateSection{part}-input"]')
                         if await inp.count():
-                            await inp.first.click()
+                            # The spinbutton sits under a display div; focus it directly and type.
+                            await inp.first.scroll_into_view_if_needed()
+                            await inp.first.focus()
                             await inp.first.press("Control+a")
-                            await inp.first.type(val.zfill(2) if part != "Year" else val, delay=60)
+                            await ctx.page.keyboard.type(val.zfill(2) if part != "Year" else val, delay=60)
                     await ctx.page.keyboard.press("Tab")
                     await ctx.human.pause(0.5, 1)
                     fixed.append(label)
@@ -499,8 +510,10 @@ class Workday(_BoardSource):
         if cand is None:
             return ""
         raw = cand.start if want_start else cand.end
-        if not raw or str(raw).lower() in ("present", "current", ""):
-            return "" if want_start else ("" if wdg.get("current") else "")
+        if not want_start and (not raw or str(raw).lower() in ("present", "current")):
+            return "present"
+        if not raw:
+            return ""
         m = re.match(r"(\d{4})(?:-(\d{2}))?", str(raw))
         if not m:
             return ""
