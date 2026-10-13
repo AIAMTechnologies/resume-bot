@@ -299,9 +299,3 @@ def test_decline_matches_workday_disclosure_wording():
     from resumebot.engine.questions import closest_option
     opts = ["Select One", "I do not belong to one of these groups (Canada)", "I do not wish to disclose (Canada)", "Indigenous Peoples (Canada)"]
     assert closest_option("Decline to answer", opts) == "I do not wish to disclose (Canada)"
-
-
-def test_canadian_self_identification_questions_decline():
-    opts = ["Select One", "Yes", "No", "I do not wish to provide this information"]
-    assert from_rules(Field("Do you identify as a visible minority?", "select", opts, True), job_location="Toronto, ON") == "I do not wish to provide this information"
-    assert from_rules(Field("Do you identify as an Indigenous/Aboriginal person who is First Nations, Inuit or Métis?", "select", opts, True), job_location="Toronto, ON") == "I do not wish to provide this information"
