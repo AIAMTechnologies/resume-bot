@@ -306,11 +306,20 @@ class Workday(_BoardSource):
             const err = !!f.querySelector('[data-automation-id="errorMessage"], [aria-invalid="true"]');
             const prompt = f.querySelector('input[data-uxi-widget-type="selectinput"], input[placeholder="Search"], [data-automation-id="multiselectInputContainer"] input, input[aria-haspopup]');
             const listbox = f.querySelector('button[aria-haspopup="listbox"]');
-            const dateM = f.querySelector('[data-automation-id="dateSectionMonth-input"]');
-            if (dateM && !prompt && !listbox) {
+            const dateY = f.querySelector('[data-automation-id="dateSectionYear-input"]');
+            if (dateY && !prompt && !listbox) {
                 const parts = ['Month','Day','Year'].map(p => (f.querySelector('[data-automation-id="dateSection' + p + '-input"]')||{}).value || '');
-                const emptyDate = !parts[0] || !parts[2];
-                if (onlyErrors ? err : (required && emptyDate)) { f.setAttribute('data-rb-widget', String(i)); return {i, label, kind: 'date', hasDay: !!f.querySelector('[data-automation-id="dateSectionDay-input"]')}; }
+                const hasMonth = !!f.querySelector('[data-automation-id="dateSectionMonth-input"]');
+                const emptyDate = !parts[2] || (hasMonth && !parts[0]);
+                const fkit = f.getAttribute('data-fkit-id') || '';
+                const row = fkit.includes('--') ? fkit.split('--')[0] : '';
+                const sib = n => { const el = row ? document.querySelector('[data-fkit-id="' + row + '--' + n + '"] input, [data-fkit-id="' + row + '--' + n + '"] button') : null; return el ? (el.value || el.innerText || '').trim() : ''; };
+                if (onlyErrors ? err : (required && emptyDate)) {
+                    f.setAttribute('data-rb-widget', String(i));
+                    return {i, label, kind: 'date', hasDay: !!f.querySelector('[data-automation-id="dateSectionDay-input"]'), hasMonth,
+                            row, field: fkit.split('--').pop(), company: sib('companyName') || sib('company'), title: sib('jobTitle') || sib('title'),
+                            school: sib('schoolName') || sib('school'), current: !!(row && document.querySelector('[data-fkit-id="' + row + '--currentlyWorkHere"] input:checked'))};
+                }
                 return null;
             }
             const radios = [...f.querySelectorAll('input[type="radio"]')];
@@ -338,12 +347,14 @@ class Workday(_BoardSource):
             label = wdg["label"] or "Select"
             try:
                 if wdg["kind"] == "date":
-                    value = await ctx.answer(Field(label, "date", None, True))  # "MM/DD/YYYY"
+                    value = self._row_date(wdg) or await ctx.answer(Field(label, "date", None, True))  # "MM/DD/YYYY"
                     m = re.match(r"(\d{1,2})/(\d{1,2})/(\d{4})", value or "")
                     if not m:
                         continue
                     for part, val in (("Month", m.group(1)), ("Day", m.group(2)), ("Year", m.group(3))):
                         if part == "Day" and not wdg.get("hasDay"):
+                            continue
+                        if part == "Month" and not wdg.get("hasMonth"):
                             continue
                         inp = box.locator(f'[data-automation-id="dateSection{part}-input"]')
                         if await inp.count():
@@ -466,6 +477,34 @@ class Workday(_BoardSource):
         except Exception:  # noqa: BLE001
             fields = 0
         return f"{active or ctx.page.url.rstrip('/').rsplit('/', 1)[-1]}|{fields}"
+
+    def _row_date(self, wdg: dict) -> str:
+        """Start/end date for a work-experience or education row, from the master profile (MM/DD/YYYY)."""
+        from ..profile import master
+        from ..engine.matcher import norm
+        field = (wdg.get("field") or "").lower()
+        want_start = "start" in field or "first" in field or field in ("from",)
+        items = master.all_items()
+        key = norm(wdg.get("company") or wdg.get("school") or "")
+        cand = None
+        for it in items:
+            if it.kind not in ("experience", "education"):
+                continue
+            if key and (norm(it.organization or "") == key or key in norm(it.organization or "") or norm(it.organization or "") in key):
+                cand = it
+                break
+        if cand is None and wdg.get("title"):
+            tk = norm(wdg["title"])
+            cand = next((it for it in items if it.kind == "experience" and norm(it.title) == tk), None)
+        if cand is None:
+            return ""
+        raw = cand.start if want_start else cand.end
+        if not raw or str(raw).lower() in ("present", "current", ""):
+            return "" if want_start else ("" if wdg.get("current") else "")
+        m = re.match(r"(\d{4})(?:-(\d{2}))?", str(raw))
+        if not m:
+            return ""
+        return f"{m.group(2) or '01'}/01/{m.group(1)}"
 
     async def _answer_for(self, ctx: ApplyContext, label: str, options: list[str]) -> str:
         """An answer for a Workday list: first against the options, then the raw rule answer (so "Mobile" can be

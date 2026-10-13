@@ -63,6 +63,7 @@ RULES: list[tuple[str, str]] = [
     (r"^temporary$|^contract$|^term( position)?$|^fixed[- ]term$", "__yes"),
     (r"weekly hours|hours per week|hours a week", "__hours"),
     (r"insurance licen[cs]e|securities licen[cs]e|mutual funds? licen[cs]e", "__no"),
+    (r"previously worked for|been on assignment with|provided services to|previously (been )?employed (by|with|at)|worked (for|with) us before", "__not_applicable"),
     (r"today.s date|date signed|signature date|^date$|date of (signature|submission)", "__today"),
     (r"fluent in this language", "__yes"),
     (r"(overall|reading|speaking|writing|comprehension)\s*(proficiency)?$|proficiency", "__fluent"),
@@ -146,7 +147,9 @@ def _special(key: str, question: str, job_location: str) -> str:
     if key == "__no":
         return "No"
     if key == "__hours":
-        return "37"  # whole hours: Workday's numeric field drops the decimal point ("37.5" became 375)
+        return "37"
+    if key == "__not_applicable":  # never worked for / contracted with the employer: lists say "Not Applicable", yes/no says No
+        return "Not Applicable, No"  # whole hours: Workday's numeric field drops the decimal point ("37.5" became 375)
     if key == "__today":
         from datetime import date
         return date.today().strftime("%m/%d/%Y")
