@@ -102,7 +102,8 @@ SUCCESS_RE = (r"congratulations|application (has been|was) (successfully )?submi
               r"thank you for (applying|your application|submitting)|you.ve applied|application submitted")
 EXISTS_RE = r"already (have|has) an account|already exists|already (in use|registered|taken)"
 VERIFY_RE = r"verify your (email|account)|verification (code|link|email)|check your (inbox|email)|confirm your email|activate your account"
-CLOSED_RE = r"no longer accepting applications|this job is no longer available|job (posting )?(has )?(closed|expired)|position has been filled"
+CLOSED_RE = (r"no longer accepting applications|this job is no longer available|job (posting )?(has )?(closed|expired)|position has been filled"
+             r"|the page you are looking for (doesn.t|does not) exist")  # taken-down posting (TD 2026-10-13)
 MAX_PAGES = 9
 
 
