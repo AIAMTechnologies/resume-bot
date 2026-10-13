@@ -489,6 +489,47 @@ class Workday(_BoardSource):
             fields = 0
         return f"{active or ctx.page.url.rstrip('/').rsplit('/', 1)[-1]}|{fields}"
 
+    def _row_item(self, wdg: dict):
+        """The master-profile experience/education item behind a Workday row: by job title first (the generic filler
+        may have put the target employer into the Company box), then by company/school name."""
+        from ..profile import master
+        from ..engine.matcher import norm
+        items = [it for it in master.all_items() if it.kind in ("experience", "education")]
+        title = norm(wdg.get("title") or "")
+        if title:
+            for it in items:
+                if it.kind == "experience" and (norm(it.title) == title or norm(it.title).startswith(title[:30]) or title.startswith(norm(it.title)[:30])):
+                    return it
+        key = norm(wdg.get("company") or wdg.get("school") or "")
+        if key:
+            for it in items:
+                org = norm(it.organization or "")
+                if org and (org == key or key in org or org in key):
+                    return it
+        return None
+
+    async def _fix_experience_rows(self, ctx: ApplyContext, answers_log: dict[str, str]) -> None:
+        """Work-history rows: the Company box must hold the employer from the profile, never the target company."""
+        try:
+            rows = await ctx.page.evaluate("""() => [...document.querySelectorAll('[data-fkit-id$="--jobTitle"]')].map(f => {
+                const row = f.getAttribute('data-fkit-id').split('--')[0];
+                const val = n => { const el = document.querySelector('[data-fkit-id="' + row + '--' + n + '"] input'); return el ? el.value : ''; };
+                return {row, title: val('jobTitle'), company: val('companyName') || val('company')}; })""")
+        except Exception:  # noqa: BLE001
+            return
+        from ..engine.matcher import norm
+        for r in rows or []:
+            item = self._row_item({"title": r.get("title"), "company": r.get("company")})
+            if item is None or not item.organization:
+                continue
+            if norm(r.get("company") or "") != norm(item.organization) and (norm(r.get("company") or "") == norm(ctx.job.company) or not r.get("company")):
+                inp = ctx.page.locator(f'[data-fkit-id="{r["row"]}--companyName"] input, [data-fkit-id="{r["row"]}--company"] input')
+                if await inp.count():
+                    await inp.first.scroll_into_view_if_needed()
+                    await inp.first.fill(item.organization)
+                    await inp.first.press("Tab")
+                    answers_log[f"{r['row']} company"] = item.organization
+
     def _row_date(self, wdg: dict) -> str:
         """Start/end date for a work-experience or education row, from the master profile (MM/DD/YYYY)."""
         from ..profile import master
@@ -496,17 +537,7 @@ class Workday(_BoardSource):
         field = (wdg.get("field") or "").lower()
         want_start = "start" in field or "first" in field or field in ("from",)
         items = master.all_items()
-        key = norm(wdg.get("company") or wdg.get("school") or "")
-        cand = None
-        for it in items:
-            if it.kind not in ("experience", "education"):
-                continue
-            if key and (norm(it.organization or "") == key or key in norm(it.organization or "") or norm(it.organization or "") in key):
-                cand = it
-                break
-        if cand is None and wdg.get("title"):
-            tk = norm(wdg["title"])
-            cand = next((it for it in items if it.kind == "experience" and norm(it.title) == tk), None)
+        cand = self._row_item(wdg)
         if cand is None:
             return ""
         raw = cand.start if want_start else cand.end
@@ -755,6 +786,7 @@ class Workday(_BoardSource):
         await self._reserve_widgets(ctx)
         answers_log.update(await fill_form(ctx, "main"))
         self._trace(ctx, "after fill_form: " + await self._form_state(ctx))
+        await self._fix_experience_rows(ctx, answers_log)
         widgets_done = await self._fix_widgets(ctx, only_errors=False)
         for label in widgets_done:
             answers_log[label] = "(selected from Workday list)"
