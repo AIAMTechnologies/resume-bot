@@ -49,6 +49,9 @@ def _a(path: str) -> str:
 
 
 # (pattern, answers.yaml path) — first match wins. Order matters.
+# "Decline to answer" in all the wordings forms use (also the Workday EEO guard's allow-list).
+DECLINE_RE = r"decline|prefer not|do(n.t| not) wish|not (to )?(say|answer|disclose|self.identify)|rather not|choose not"
+
 RULES: list[tuple[str, str]] = [
     (r"(location|city).{0,4}(province|state)|city and (province|state)", "__city_region"),
     (r"^(legal )?first name|given name", "contact.first_name"),

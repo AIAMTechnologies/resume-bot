@@ -475,7 +475,9 @@ class Workday(_BoardSource):
                         await ctx.human.type(inp, term, typos=False)
                         await ctx.page.keyboard.press("Enter")
                         await ctx.human.pause(1.8, 2.8)
-                        if await opts_loc.count():
+                        self._trace(ctx, f"prompt '{label[:30]}' searched {term!r}: {await box.locator('[data-automation-id=selectedItem]').count()} selected, "
+                                         f"{await opts_loc.filter(visible=True).count()} visible options", always=True)
+                        if await opts_loc.filter(visible=True).count():
                             found = True
                             break
                     if not found:
@@ -546,6 +548,60 @@ class Workday(_BoardSource):
             except Exception as error:  # noqa: BLE001
                 db.log(f"Workday widget '{label}' not filled: {error}"[:200], level="warning", source=self.name, kind="apply", job_id=ctx.job.id)
         return fixed
+
+    EEO_RE = r"ethnic|\brace\b|racial|visible minorit|indigenous|aboriginal|gender|\bsex\b|disab|veteran|military|sexual orientation|pronoun"
+
+    async def _eeo_guard(self, ctx: ApplyContext) -> None:
+        """Self-identification fields carry exactly what answers.yaml says (decline, or the configured value) — never
+        an inferred or accidental pick. Autodesk 2026-10-14: the Ethnicity multiselect ended up with 16 items ticked
+        although the widget pass had backed out. Anything else is cleared and the application stops for Ammar."""
+        from ..engine.questions import DECLINE_RE
+        allowed = [str(v) for v in (answers().get("eeo", {}) or {}).values() if v]
+        try:
+            fields = await ctx.page.evaluate("""(rx) => [...document.querySelectorAll('[data-automation-id^="formField-"]')].map(f => {
+                const label = ((f.querySelector('label') || f.querySelector('legend') || {}).innerText || '').replace(/\\*/g, '').trim();
+                if (!new RegExp(rx, 'i').test(label)) return null;
+                const pills = [...f.querySelectorAll('[data-automation-id="selectedItem"], [data-automation-id="selectedItemList"] [data-automation-label]')]
+                    .map(e => (e.getAttribute('data-automation-label') || e.innerText || '').trim()).filter(Boolean);
+                const btn = f.querySelector('button[aria-haspopup="listbox"]');
+                const value = btn ? (btn.innerText || '').trim() : '';
+                const checked = [...f.querySelectorAll('input[type="checkbox"]:checked, input[type="radio"]:checked')]
+                    .map(c => ((f.querySelector('label[for="' + c.id + '"]') || {}).innerText || '').trim()).filter(Boolean);
+                const count = (f.innerText.match(/(\\d+) items? selected/) || [])[1];
+                return {label, pills: [...new Set(pills)], value, checked, count: count ? parseInt(count) : 0,
+                        fkit: f.getAttribute('data-fkit-id') || ''};
+            }).filter(Boolean)""", self.EEO_RE)
+        except Exception as error:  # noqa: BLE001
+            self._trace(ctx, f"eeo guard scan failed: {error}"[:200], always=True)
+            return
+        def ok(v: str) -> bool:
+            v = (v or "").strip()
+            return (not v or re.fullmatch(r"select one", v, re.I) or re.search(DECLINE_RE, v, re.I)
+                    or any(a.lower() in v.lower() or v.lower() in a.lower() for a in allowed if len(a) > 2)
+                    or v.lower() in ("man", "male", "he/him", "no", "i am not a veteran", "i am not a protected veteran"))
+        bad = []
+        for f in fields:
+            picks = f["pills"] + ([f["value"]] if f["value"] else []) + f["checked"]
+            if (f["count"] or len(f["pills"])) > 1 or not all(ok(v) for v in picks):
+                bad.append(f)
+        if not bad:
+            return
+        for f in bad:
+            self._trace(ctx, f"EEO guard: '{f['label'][:40]}' carries {f['count'] or len(f['pills'])} pick(s) {f['pills'][:4] or f['value'] or f['checked']} — clearing", always=True)
+            box = ctx.page.locator(f'[data-fkit-id="{f["fkit"]}"]') if f["fkit"] else None
+            if box is not None:
+                for _ in range(30):  # remove every pill (Workday's delete charm on each selected item)
+                    charm = box.locator('[data-automation-id="DELETE_charm"], [data-automation-id="selectedItem"] [role="button"], [data-automation-id="selectedItem"] button')
+                    if not await charm.count():
+                        break
+                    try:
+                        await charm.first.click(timeout=4_000)
+                    except Exception:  # noqa: BLE001
+                        break
+                    await asyncio.sleep(0.3)
+        db.log(f"EEO guard stopped {ctx.job.company}: " + "; ".join(f"{f['label'][:40]} had {f['count'] or len(f['pills'])} pick(s)" for f in bad),
+               level="warning", source=self.name, kind="apply", job_id=ctx.job.id)
+        raise NeedsInput([(f["label"], "Decline to answer", []) for f in bad])
 
     async def _click_option(self, ctx: ApplyContext, opts_loc, text: str) -> bool:
         """Click the first VISIBLE option whose text is exactly `text`. Workday keeps hidden copies of option labels
@@ -1022,6 +1078,7 @@ class Workday(_BoardSource):
                 answers_log["Resume"] = ctx.materials.resume_pdf.name
                 await ctx.human.pause(4, 7)  # parsing
             await self._fill_page(ctx, answers_log)
+            await self._eeo_guard(ctx)
             heading = await self._step_signature(ctx, text)
             is_review = bool(re.match(r"review", heading, re.I)) or (
                 bool(re.search(r"\breview\b", text[:400], re.I)) and await page_has_text(ctx, r"^submit$|submit application", timeout=1))
