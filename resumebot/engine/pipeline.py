@@ -34,7 +34,7 @@ from .questions import Answerer
 # Sources where the bot prepares everything and you click submit (never automated in a browser).
 ASSIST_SOURCES = {"linkedin"}
 # Company application portals: no account to protect, so the bot moves at a brisk human pace.
-AGENCY_SOURCES = {"gtt", "raise", "randstad", "hays", "roberthalf", "procom"}  # staffing-agency feeds (sources/agencies.py)
+AGENCY_SOURCES = {"gtt", "raise", "randstad", "hays", "roberthalf", "procom", "sisystems", "bevertec"}  # staffing-agency feeds (sources/agencies.py)
 BRISK_SOURCES = {"greenhouse", "lever", "ashby", "smartrecruiters", "jazzhr", "workable", "recruitee"} | AGENCY_SOURCES
 
 

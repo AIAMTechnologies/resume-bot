@@ -669,3 +669,137 @@ class Procom(_AgencyFeed):
             jd.description = (f"Pay rate: {jd.salary}\n\n" if jd.salary else "") + desc
             jd.posted_at = _ts(d.get("datePosted")) or jd.posted_at
             return
+
+
+# ── S.i. Systems — webapi.sisystems.com (Canada's largest IT contract agency; rates are "Negotiable") ─────────
+
+def _short_title(title: str) -> str:
+    """'Senior GRC Analyst (10+ years) to support CCSPA compliance …' -> 'Senior GRC Analyst'."""
+    t = re.split(r"\s*\((?=[^)]*\d)|\s+to\s+(?=[a-z])|\s+-\s+ID:", title.strip(), maxsplit=1)[0]
+    return t.strip(" -,") or title.strip()
+
+
+class SISystems(_AgencyFeed):
+    name = "sisystems"
+    company = "S.i. Systems"
+    api = "https://webapi.sisystems.com/publicportalservice.svc"
+    OE = "F6CD0F3539C93A9A"
+    # Constants from S.i. Systems' own public portal bundle, sent by every browser that opens their job board.
+    GATEWAY = {"gatewayId": "rxH4mJUatb6xYYpXsJsaAw==", "gatewayPwd": "D1MajGi5bVtuY5GVSx6nyQ=="}
+    manual_note = "S.i. Systems applications need a portal account — submit from the card"
+    max_details_per_run = 40
+
+    async def discover(self, titles: list[str]) -> list[JobData]:
+        out: dict[str, JobData] = {}
+        details = 0
+        with db.session() as s:
+            from sqlmodel import select
+            from ..models import Job
+            known = set(s.exec(select(Job.external_id).where(Job.source == self.name)))
+        async with httpx.AsyncClient(headers={**UA, **self.GATEWAY}, timeout=40) as client:
+            for term in self._terms():
+                body = {"LocationId": "0", "OpportunityTypeId": "657", "specializationId": "0", "EmployerId": "0",
+                        "OrderByColumn": "date", "Sorting": "desc", "KeyWords": term, "currentPageNo": "1",
+                        "recordsPerPage": "50", "CandidateID": "0", "OE": self.OE}
+                try:
+                    r = await client.post(f"{self.api}/jobs/jobsearch", json=body)
+                    r.raise_for_status()
+                    rows = r.json() or []
+                except Exception as e:  # noqa: BLE001
+                    db.log(f"S.i. Systems search '{term}' failed: {e}", level="warning", source=self.name, kind="discover")
+                    continue
+                for j in rows:
+                    jd = self._job(j)
+                    if jd.external_id in out or not _wanted(jd.title):
+                        continue
+                    if jd.external_id not in known and details < self.max_details_per_run and j.get("EncryptedJobId"):
+                        try:
+                            d = await client.get(f"{self.api}/jobs/jobdetails/{self.OE}/en/{j['EncryptedJobId']}/0")
+                            d.raise_for_status()
+                            info = d.json()
+                            info = info[0] if isinstance(info, list) and info else info
+                            self._enrich(jd, info or {})
+                        except Exception as e:  # noqa: BLE001
+                            db.log(f"S.i. Systems detail failed for {jd.title}: {e}", level="warning", source=self.name, kind="discover")
+                        details += 1
+                        await asyncio.sleep(random.uniform(0.4, 1.0))
+                    out[jd.external_id] = jd
+                await asyncio.sleep(random.uniform(0.8, 1.6))
+        return list(out.values())
+
+    def _job(self, j: dict) -> JobData:
+        client = (j.get("CompanyName") or "").strip()
+        full = (j.get("JobTitle") or "").strip()
+        rate = re.sub(r"\s+", " ", j.get("PayRate") or "").strip()
+        rate = "" if "negotiable" in rate.lower() else rate
+        when = None
+        try:
+            when = datetime.strptime((j.get("JobCreatedDate") or "").strip(), "%Y-%m-%d %I:%M:%S %p").replace(tzinfo=timezone.utc)
+        except ValueError:
+            pass
+        url = f"https://www.sisystems.com/search-it-jobs/?jobid={j.get('JobId')}"
+        head = [f"End client: {client}" if client else "", f"Full title: {full}" if full != _short_title(full) else "",
+                f"Job type: {j.get('JobType', '')}", f"Expertise: {j.get('Expertise', '')}"]
+        return JobData(source=self.name, external_id=str(j.get("JobId")), company=f"S.i. Systems ({client})" if client else self.company,
+                       title=_short_title(full), url=url, apply_url=url,
+                       location=_canada_place(j.get("Location") or "", ""), remote="remote" in (j.get("Location") or "").lower(),
+                       employment_type=j.get("JobType") or "Contract", salary=rate, posted_at=when,
+                       description="\n".join(x for x in head if x) + "\n\n" + strip_html(j.get("Description") or ""))
+
+    def _enrich(self, jd: JobData, info: dict) -> None:
+        extra = [f"Work environment: {info['WorkEnvironment']}" if info.get("WorkEnvironment") else "",
+                 f"Term: {info.get('JobStartDate', '')} to {info.get('JobEndDate', '')}" if info.get("JobStartDate") else "",
+                 f"Must have: {strip_html(info['NiceHave'])}" if info.get("NiceHave") else ""]
+        desc = strip_html(info.get("JobDescription") or "")
+        head, _, _ = jd.description.partition("\n\n")
+        jd.description = "\n".join(x for x in [head, *extra] if x) + "\n\n" + (desc or jd.description.partition("\n\n")[2])
+        if re.search(r"\bremote\b", info.get("WorkEnvironment") or "", re.I):
+            jd.remote = True
+            jd.location = f"{jd.location} (Remote)" if jd.location else "Remote, Canada"
+
+
+# ── Bevertec — Crelate candidate portal (Toronto IT contracts; rate in the posting text) ──────────────────────
+
+class Bevertec(_AgencyFeed):
+    name = "bevertec"
+    company = "Bevertec"
+    ORG = "2583dd00-edc4-41d7-22ba-49a5f2acdd08"
+    manual_note = "Bevertec applications go through their Crelate portal — submit from the card"
+
+    async def discover(self, titles: list[str]) -> list[JobData]:
+        import json as _json
+        async with httpx.AsyncClient(headers=UA, timeout=40) as client:
+            try:
+                r = await client.get("https://jobs.crelate.com/api/candidateportal/GetAllJobs",
+                                     params={"requestEnvelope": _json.dumps({"OrganizationId": self.ORG, "SearchText": "", "Tags": []})})
+                r.raise_for_status()
+                rows = (r.json() or {}).get("Jobs") or []
+            except Exception as e:  # noqa: BLE001
+                db.log(f"Bevertec feed failed: {e}", level="warning", source=self.name, kind="discover")
+                return []
+            wanted = [self._job(j) for j in rows]
+            wanted = [jd for jd in wanted if _wanted(jd.title)]
+            for jd in wanted:  # the list carries ~500 characters; the job itself has the full posting
+                try:
+                    d = await client.get("https://jobs.crelate.com/api/candidateportal/GetJob",
+                                         params={"requestEnvelope": _json.dumps({"JobCode": jd.external_id})})
+                    d.raise_for_status()
+                    full = (d.json() or {}).get("Job") or d.json() or {}
+                    desc = (full.get("Description") or "").strip() if isinstance(full, dict) else ""
+                    if len(desc) > len(jd.description):
+                        jd.description = (f"Pay rate: {jd.salary}\n\n" if jd.salary else "") + desc
+                except Exception:  # noqa: BLE001 — the short text still scores
+                    pass
+                await asyncio.sleep(random.uniform(0.3, 0.8))
+        return wanted
+
+    def _job(self, j: dict) -> JobData:
+        desc = (j.get("Description") or "").strip()
+        m = re.search(r"rate:?\s*((?:CAD|USD|\$)\s?[\d.,]+\s*(?:-|–|to)\s*[\d.,]+\s*/\s*h(?:ou)?r|(?:CAD|USD|\$)\s?[\d.,]+\s*/\s*h(?:ou)?r)", desc, re.I)
+        rate = m.group(1).replace("Hr", "hr") if m else ""
+        url = f"https://jobs.crelate.com/portal/bevertec/job/{j.get('JobCode')}"
+        return JobData(source=self.name, external_id=str(j.get("JobCode") or j.get("Id")), company=self.company,
+                       title=(j.get("Title") or "").strip(), url=url, apply_url=url,
+                       location=_canada_place(j.get("City") or "", j.get("State") or ""), remote=bool(re.search(r"\bremote\b", desc[:400], re.I)),
+                       employment_type="Contract", salary=rate, posted_at=_ts(j.get("LastPostedOnDate")),
+                       description=(f"Pay rate: {rate}\n\n" if rate else "") + desc)
