@@ -1308,6 +1308,17 @@ class Workday(_BoardSource):
             await self._reserve_widgets(ctx)
             answers_log.update(await fill_form(ctx, "main"))
             self._trace(ctx, f"after widgets {widgets_done}: " + await self._form_state(ctx))
+        # Answers reveal follow-up questions (RBC 2026-10-14: the sponsorship question appears only after
+        # 'Are you legally eligible…' is answered), and a list that didn't open on the first try deserves another:
+        # repeat the pass while it still fills something (at most twice more).
+        for _ in range(2):
+            if not widgets_done:
+                break
+            widgets_done = await self._fix_widgets(ctx, only_errors=False)
+            for label in widgets_done:
+                answers_log[label] = "(selected from Workday list)"
+            if widgets_done:
+                await self._fill_textareas(ctx, answers_log, force=True)
         # Resume autofill sometimes drops resume text into the address block (Interac: "24/7 Operations"): the
         # address always comes from config, so overwrite whatever is there.
         contact = answers().get("contact", {}) or {}
