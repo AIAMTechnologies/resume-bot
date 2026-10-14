@@ -742,7 +742,9 @@ class SISystems(_AgencyFeed):
                 f"Job type: {j.get('JobType', '')}", f"Expertise: {j.get('Expertise', '')}"]
         return JobData(source=self.name, external_id=str(j.get("JobId")), company=f"S.i. Systems ({client})" if client else self.company,
                        title=_short_title(full), url=url, apply_url=url,
-                       location=_canada_place(j.get("Location") or "", ""), remote="remote" in (j.get("Location") or "").lower(),
+                       # S.i. Systems posts Canadian roles only; "Multiple Locations" means several Canadian cities.
+                       location=f"{j.get('Location') or 'Canada'}, Canada" if "canada" not in (j.get("Location") or "").lower() else j.get("Location"),
+                       remote="remote" in (j.get("Location") or "").lower(),
                        employment_type=j.get("JobType") or "Contract", salary=rate, posted_at=when,
                        description="\n".join(x for x in head if x) + "\n\n" + strip_html(j.get("Description") or ""))
 
