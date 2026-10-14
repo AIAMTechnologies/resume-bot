@@ -871,7 +871,10 @@ class Workday(_BoardSource):
         await btn.scroll_into_view_if_needed(timeout=10_000)
         await btn.click(timeout=10_000)
         await ctx.human.pause(1.2, 2.0)
-        opts_loc = ctx.page.locator('[role="listbox"] [role="option"], [data-automation-id="promptOption"]').filter(visible=True)
+        # Only the list this button opened: skill suggestions elsewhere on the page are options too (RBC 2026-10-14).
+        controls = await btn.get_attribute("aria-controls")
+        sel = f'#{controls} [role="option"]' if controls else '[role="listbox"]:not([data-automation-id="selectedItemList"]) [role="option"]'
+        opts_loc = ctx.page.locator(sel).filter(visible=True)
         options = list(dict.fromkeys(t.strip() for t in await opts_loc.all_inner_texts() if t.strip()))
         pick = choose(options)
         if pick and await self._click_option(ctx, opts_loc, pick):
@@ -906,9 +909,20 @@ class Workday(_BoardSource):
         self._unanswered_options: list[str] = []
         items = [it for it in master.all_items() if it.kind == "education"]
         problems: list[tuple[str, str, list[str]]] = []
-        for idx, r in enumerate(rows):
-            item = next((it for it in items if it.start and r.get("from") and str(it.start)[:4] == r["from"]), None) \
-                or (items[idx] if idx < len(items) else None)
+        # Pair rows with profile items: by the school already on the row, then start year, then order (RBC 2026-10-14:
+        # pairing by position put the Mohawk diploma on the McMaster row).
+        unused = list(items)
+        pairs: list = []
+        for r in rows:
+            item = next((it for it in unused if it.organization and same_title_ok(r.get("school"), it.organization)), None) \
+                or next((it for it in unused if it.start and r.get("from") and str(it.start)[:4] == r["from"]), None)
+            if item:
+                unused.remove(item)
+            pairs.append([r, item])
+        for pair in pairs:
+            if pair[1] is None and unused:
+                pair[1] = unused.pop(0)
+        for idx, (r, item) in enumerate(pairs):
             if item is None:
                 problems.append((f"Education row {idx + 1} (Workday added a degree that is not in your profile: {r.get('degree')})",
                                  "remove the row", []))
