@@ -111,6 +111,13 @@ Biggest time sinks, in order: AI tailoring (~1–3 min) > unknown questions goin
   ("Prefer not to respond (Canada)"), and the **EEO guard** checks every page before Save and Continue — any field
   holding more than one pick or a pick that isn't decline / the configured value is cleared and the job stops for you.
 - A step that doesn't advance with nothing flagged gets one more Save and Continue after closing open lists.
+- **Education rows (CPP Investments, 2026-10-14):** Workday's resume parser filled 'Architectural Engineering',
+  'Advanced Diploma in Finance' and no school. `_fix_education_rows` now sets school / degree / field of study from the
+  profile's education items: same-level degree option that names no other subject ('Bachelors', 'Advanced Diploma'),
+  field option sharing the core subject words, else a generic true entry ('Engineering Technology' → 'Engineering' →
+  'Other'), never another discipline. No honest option → the job stops with the tenant's list. **Workday applications
+  submitted before 2026-10-14 12:00 used the parser's education values unchecked** — Ammar can review them in each
+  tenant's candidate home.
 - **Thomson Reuters (thomsonreuters.wd5):** the apply link redirects to a separate /login page with Apple/Google and a
   'Sign in with email' button (`SignInWithEmailButton`, now clicked by id after the cookie banner). After the email
   sign-in the page returned to the social-login screen and the bot read that as signed in — unresolved, parked as a
