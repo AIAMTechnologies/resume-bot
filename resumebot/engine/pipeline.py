@@ -362,8 +362,12 @@ def _reroute(job: Job, url: str) -> Job | None:
         target, status = r.source, JobStatus.QUEUED
         apply_url = (f"https://job-boards.greenhouse.io/embed/job_app?for={r.slug}&token={r.job_id}"
                      if r.source == "greenhouse" else url)
+    elif r.source == "workday" and Gate("workday").cfg.mode == "auto":
+        # The Workday applier submits these itself (since 2026-10-12); a card only when Workday is in assist mode.
+        target, status = "workday", JobStatus.QUEUED
+        apply_url = url if url.rstrip("/").endswith("/apply") else url.split("?")[0].rstrip("/") + "/apply"
     else:
-        # Workday, company career sites, embedded boards: prepared by the bot, applied by you.
+        # Workday (assist mode), company career sites, embedded boards: prepared by the bot, applied by you.
         target, status, apply_url = ("workday" if r.source == "workday" else "external"), JobStatus.MANUAL, url
     new = Job(source=target, external_id=f"{r.slug}:{r.job_id}" if r.job_id else url[:300],
               company=job.company, title=job.title, location=job.location, remote=job.remote,
