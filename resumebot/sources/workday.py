@@ -900,10 +900,27 @@ class Workday(_BoardSource):
             # Visible only: Thomson Reuters keeps a hidden email field in the page behind 'Sign in with email' (2026-10-14).
             if await email_box.count():
                 break
-            # Some tenants (CPP Investments) show Apple/Google/LinkedIn first and hide the email form behind a button.
-            if await click_button(ctx, r"(sign in|sign up|log in|create (an )?account|continue|register) with email|use (my )?email"):
-                await ctx.human.pause(2, 3)
-            await ctx.human.pause(1.5, 2.5)
+            # Some tenants (CPP Investments, Thomson Reuters) show Apple/Google first and hide the email form behind a
+            # button; its automation id is stable, and the cookie banner can sit on top of it.
+            for accept in ('[data-automation-id="legalNoticeAcceptButton"]',):
+                banner = ctx.page.locator(accept).filter(visible=True)
+                if await banner.count():
+                    try:
+                        await banner.first.click(timeout=4_000)
+                    except Exception:  # noqa: BLE001
+                        pass
+            by_id = ctx.page.locator('[data-automation-id="SignInWithEmailButton"], [data-automation-id="signInWithEmailButton"]').filter(visible=True)
+            clicked = False
+            if await by_id.count():
+                try:
+                    await by_id.first.click(timeout=8_000)
+                    clicked = True
+                except Exception as error:  # noqa: BLE001
+                    self._trace(ctx, f"'Sign in with email' click failed: {error}"[:200], always=True)
+            if not clicked:
+                clicked = await click_button(ctx, r"(sign in|sign up|log in|create (an )?account|continue|register) with email|use (my )?email")
+            self._trace(ctx, f"account step: email form hidden, 'with email' button clicked={clicked}", always=True)
+            await ctx.human.pause(2, 3.5)
         if not await email_box.count():
             if await ctx.page.locator(A["email"]).count():
                 raise ManualRequired("Workday sign-in form is hidden behind a button the bot could not find")
