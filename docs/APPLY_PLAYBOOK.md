@@ -105,6 +105,16 @@ Biggest time sinks, in order: AI tailoring (~1–3 min) > unknown questions goin
   accessibility role `option`, then the keyboard (ArrowDown to the option's index, Enter) with a check of the
   button's new value. Hidden copies of option labels made `.first` wait 30 s.
 - "Are you legally entitled to work in Canada?" is answered by the authorization rule ("entitled" added).
+- **Self-identification (Autodesk, 2026-10-14):** typing 'Decline' + Enter into the Ethnicity multiselect made Workday
+  tick 5–16 ethnicities on its own. Now: demographic multiselects are opened with the list button (never typed into),
+  any search that ticks options by itself is unticked, a decline answer maps only to a decline-style option
+  ("Prefer not to respond (Canada)"), and the **EEO guard** checks every page before Save and Continue — any field
+  holding more than one pick or a pick that isn't decline / the configured value is cleared and the job stops for you.
+- A step that doesn't advance with nothing flagged gets one more Save and Continue after closing open lists.
+- **LinkedIn → Workday:** `scripts/linkedin_to_workday.py` finds LinkedIn postings that live on a Workday site
+  (known tenants, else a probe of the common hosts + robots.txt) and moves them to the applier. 2026-10-14: 86 in-target
+  postings checked, 11 on Workday (Autodesk added to companies.yaml); LinkedIn reroutes to Workday are now queued,
+  not carded.
 
 ## Questions that park jobs (answer once → saved forever)
 **Personal screening questions now live in `config/answers.yaml → screening:`** (reloaded on save, no restart).
