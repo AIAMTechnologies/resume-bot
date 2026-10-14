@@ -171,6 +171,20 @@ that could reach it with every Yes is held up to `ats.hold_hours` (48) — `next
 until the questions are answered or the hold expires, then it applies at the best truthful score. A draft that can't
 reach `ats.min_potential_score` (80) even then goes to review as a weaker fit.
 
+## Inbox: every 12 h with a digest (2026-10-14, Ammar: "a cron job that checks every 12 hours")
+- `inbox.poll_minutes: 720`; `inbox/gmail.check_inbox` runs only when 12 h have passed since `kv inbox_last_check_at`
+  (restarts don't re-run it) and sends ONE Telegram digest per check: offers / interviews / assessments / rejections /
+  confirmations (or "no new decisions"). Interview and offer news still goes out immediately.
+- The Gmail API token expired on 2026-10-07 (Google expires refresh tokens weekly while the OAuth app is in Testing),
+  and the old code alerted only once — nine rejections went unrecorded for a week. Backfilled on 2026-10-14 from the
+  Gmail connector through `gmail._process` (keys `gmail:<internalDate>:<subject[:80]>`, so a later API catch-up dedupes).
+  The broken connection is now reported on every scheduled check.
+- Permanent fix (Ammar): a Google app password in `.env` as `GMAIL_APP_PASSWORD` (IMAP, never expires), or publish
+  the OAuth app in Google Cloud and run `resumebot gmail-auth` once.
+- Outcome analysis 2026-10-14: 70 sent, 21 rejected, 0 interviews. Every rejection is from applications sent
+  Sep 30 – Oct 6 (15 of 21 US-located or off-track roles); none yet from the 11 Canada / Workday applications since
+  Oct 13 (ATS avg 88). ATS 90+: 7 sent, 0 rejected; fit score did not separate rejected from not (71 vs 69).
+
 ## Contract track (added 2026-10-13, Ammar: "find contracts with hourly rates instead of salary")
 - A posting is a **contract** (`engine/matcher.py is_contract`) when the ATS type, the title ("12 month contract",
   "interim", "fixed-term") or the text (a term + "contract", "contract role", an hourly rate) says so. Contracts:
