@@ -97,3 +97,42 @@ async def test_update_email_that_only_matches_thank_you_wording_is_read_by_the_m
     asked.clear()
     status, _ = await gmail.classify("Thank you for applying to Acme", "We received your application.")
     assert status == AppStatus.CONFIRMED and not asked
+
+
+async def test_twelve_hour_check_sends_one_digest_and_respects_the_schedule(monkeypatch):
+    """Ammar 2026-10-14: check every 12 h and report rejections / acceptances in one message per check."""
+    from datetime import datetime, timedelta, timezone
+    company = f"Omega{uuid4().hex[:6]}"
+    from resumebot.models import JobStatus
+    job = db.save(Job(source="greenhouse", external_id=uuid4().hex, company=company, title="Security Manager", url="u",
+                      status=JobStatus.APPLIED))
+    db.save(Application(job_id=job.id, source="greenhouse", company=company, title="Security Manager",
+                        submitted_at=utcnow(), status=AppStatus.SUBMITTED))
+    sent: list[str] = []
+
+    async def fake_send(msg, *a, **k):
+        sent.append(msg)
+
+    async def fake_imap():
+        await gmail._process(f"Talent <jobs@{company.lower()}.com>", "Update on your application",
+                             f"Thank you for applying to {company}. Unfortunately we will not be moving forward.",
+                             key=f"d-{company}")
+
+    monkeypatch.setattr(gmail.telegram, "send", fake_send)
+    monkeypatch.setattr(gmail, "_check_imap", fake_imap)
+    monkeypatch.setattr("resumebot.inbox.gmail_api.configured", lambda: False)
+    db.kv_set("inbox_last_check_at", None)
+    assert (await gmail.check_inbox()) == "checked: 1 update(s)"
+    assert len(sent) == 1 and "Rejections (1)" in sent[0] and company in sent[0]
+    # A restart right after must not check (or message) again.
+    assert (await gmail.check_inbox()) == "not due yet" and len(sent) == 1
+    db.kv_set("inbox_last_check_at", (datetime.now(timezone.utc) - timedelta(hours=13)).isoformat())
+    assert (await gmail.check_inbox()) == "checked: 0 update(s)"
+    assert "no new decisions" in sent[-1]
+
+
+def test_digest_text_orders_good_news_first():
+    rows = [(AppStatus.REJECTED, "A Co", "Role A", "Unfortunately"), (AppStatus.INTERVIEW, "B Co", "Role B", "Let's talk"),
+            (AppStatus.CONFIRMED, "C Co", "Role C", "Thanks for applying")]
+    text = gmail.digest_text(rows, 12)
+    assert text.index("Interviews (1)") < text.index("Rejections (1)") < text.index("Application confirmations (1)")

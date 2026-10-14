@@ -93,7 +93,8 @@ async def inbox_loop():
         runtime.update("inbox", phase="disabled", message="Gmail is not configured")
         return
     from ..inbox import gmail
-    await _guard("inbox", gmail.check_inbox, settings().inbox.poll_minutes * 60)
+    # Wake every 30 min; check_inbox reads the inbox only when inbox.poll_minutes have passed since the last check.
+    await _guard("inbox", gmail.check_inbox, min(settings().inbox.poll_minutes, 30) * 60)
 
 
 async def prefetch_loop(ahead: int = 4):

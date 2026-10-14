@@ -176,12 +176,13 @@ async def _process(sender: str, subject: str, body: str, key: str = "", received
     db.log(f"📬 {app.company}: {status} — {subject[:80]}", kind="inbox",
            level="success" if status in (AppStatus.INTERVIEW, AppStatus.OFFER, AppStatus.ASSESSMENT) else "info",
            job_id=app.job_id)
+    _RUN.append((status, app.company, app.title, subject))
     if status in (AppStatus.INTERVIEW, AppStatus.ASSESSMENT, AppStatus.OFFER):
+        # Good news can't wait for the digest.
         await telegram.send(f"🎉 <b>{esc(status.title())}</b> — {esc(app.title)} at {esc(app.company)}\n"
                             f"<i>{esc(subject)}</i>")
-    elif status == AppStatus.REJECTED:
-        # Every decision is reported, not only the good ones: he must be able to trust the pipeline's picture.
-        await telegram.send(f"❌ <b>Rejected</b> — {esc(app.title)} at {esc(app.company)}\n<i>{esc(subject)}</i>")
+    # Rejections and confirmations are reported in the digest at the end of the check (every decision is reported,
+    # not only the good ones: he must be able to trust the pipeline's picture).
 
 
 def _from_ms(ms: int):
@@ -207,20 +208,75 @@ def _count_emails() -> int:
         return s.exec(select(func.count()).select_from(Email)).one()
 
 
-async def check_inbox() -> None:
+# Outcomes found during the current check, reported as one Telegram digest at the end (Ammar 2026-10-14:
+# "a cron job that checks every 12 hours to see if any rejections or acceptances came in").
+_RUN: list[tuple[str, str, str, str]] = []  # (status, company, title, subject)
+
+
+def _due() -> bool:
+    """The inbox is read every inbox.poll_minutes, measured from the last completed check (kept in the database),
+    so a bot restart doesn't trigger an extra check or a duplicate digest."""
+    from datetime import datetime, timedelta, timezone
+    from ..config import settings
+    last = db.kv_get("inbox_last_check_at")
+    if not last:
+        return True
+    try:
+        then = datetime.fromisoformat(last)
+    except ValueError:
+        return True
+    if then.tzinfo is None:
+        then = then.replace(tzinfo=timezone.utc)
+    return datetime.now(timezone.utc) - then >= timedelta(minutes=settings().inbox.poll_minutes * 0.97)
+
+
+def digest_text(rows: list[tuple[str, str, str, str]], hours: int) -> str:
+    """One message per check: decisions first, then confirmations; says so when nothing came in."""
+    if not rows:
+        return f"📬 <b>Inbox check</b> (every {hours} h): no new decisions or replies."
+    order = [AppStatus.OFFER, AppStatus.INTERVIEW, AppStatus.ASSESSMENT, AppStatus.REJECTED, AppStatus.CONFIRMED]
+    icons = {AppStatus.OFFER: "🎉", AppStatus.INTERVIEW: "🎉", AppStatus.ASSESSMENT: "📝", AppStatus.REJECTED: "❌",
+             AppStatus.CONFIRMED: "✅"}
+    names = {AppStatus.OFFER: "Offers", AppStatus.INTERVIEW: "Interviews", AppStatus.ASSESSMENT: "Assessments",
+             AppStatus.REJECTED: "Rejections", AppStatus.CONFIRMED: "Application confirmations"}
+    lines = [f"📬 <b>Inbox check</b> (every {hours} h)"]
+    for status in order:
+        group = [r for r in rows if r[0] == status]
+        if not group:
+            continue
+        lines.append(f"\n{icons[status]} <b>{names[status]} ({len(group)})</b>")
+        for _, company, title, subject in group[:15]:
+            lines.append(f"• {esc(company)} — {esc(title)}" + ("" if status == AppStatus.CONFIRMED else f"\n  <i>{esc(subject[:90])}</i>"))
+    return "\n".join(lines)
+
+
+async def check_inbox() -> str:
+    from datetime import datetime, timezone
+    from ..config import settings
     from . import gmail_api
+    if not _due():
+        return "not due yet"
+    hours = max(1, round(settings().inbox.poll_minutes / 60))
+    _RUN.clear()
     if gmail_api.configured():
         try:
             await _check_api(gmail_api)
             db.kv_set("gmail_reauth_notified", False)
         except gmail_api.NeedsReauth:
-            if not db.kv_get("gmail_reauth_notified"):
-                db.log("Gmail connection expired — run: resumebot gmail-auth", level="warning", kind="inbox")
-                await telegram.send("🔑 <b>Gmail needs reconnecting</b> (Google does this weekly for private apps).\n"
-                                    "On the Mac run:\n<code>cd ~/Documents/Resume\\ Bot && .venv/bin/resumebot gmail-auth</code>")
-                db.kv_set("gmail_reauth_notified", True)
-        return
-    await _check_imap()
+            # Reported on every scheduled check (not once): a silent inbox reader hid a week of rejections in Oct 2026.
+            db.log("Gmail connection expired — run: resumebot gmail-auth (or set GMAIL_APP_PASSWORD)", level="warning", kind="inbox")
+            await telegram.send("🔑 <b>Inbox check skipped: Gmail needs reconnecting.</b>\n"
+                                "On the Mac run:\n<code>cd ~/Documents/Resume\\ Bot && .venv/bin/resumebot gmail-auth</code>\n"
+                                "or put a Google app password in .env as GMAIL_APP_PASSWORD (it never expires).")
+            db.kv_set("inbox_last_check_at", datetime.now(timezone.utc).isoformat())
+            return "Gmail needs reconnecting"
+    else:
+        await _check_imap()
+    db.kv_set("inbox_last_check_at", datetime.now(timezone.utc).isoformat())
+    await telegram.send(digest_text(list(_RUN), hours))
+    found = len(_RUN)
+    _RUN.clear()
+    return f"checked: {found} update(s)"
 
 
 async def _check_api(gmail_api) -> None:
