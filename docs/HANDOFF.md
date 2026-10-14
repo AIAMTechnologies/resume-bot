@@ -204,6 +204,10 @@ reach `ats.min_potential_score` (80) even then goes to review as a weaker fit.
   cards + JSON-LD; US postings dropped). Randstad/Hays/Robert Half/Procom need an account or CAPTCHA to apply, so they
   raise ManualRequired → a prepared card (tailored resume + the actual posting + the rate) that Ammar submits.
   First smoke test 2026-10-13: Raise 146, Randstad 205, Hays 52, Robert Half 52, Procom 55 postings (before the title filter).
+- 2026-10-14: **S.i. Systems** (webapi.sisystems.com jobsearch with the portal's public gateway headers; ~990 open roles,
+  end client named on each, rates always "Negotiable") and **Bevertec** (Crelate GetAllJobs/GetJob; Toronto IT
+  contracts, rate in text) added — both cards. First run: 95 + 5 new postings; S.i. titles are trimmed at "(N years" /
+  " to …" and locations get ", Canada".
 - Agency forms: rate questions in all spellings → `logistics.desired_hourly_contract_cad` (100); "incorporated?" →
   Yes; engagement type → `logistics.contract_engagement` (incorporated via Q4GEMS, open to T4).
 - Research 2026-10-13 (`docs/CONTRACT_POSTINGS_2026-10-13.md`): 19 live postings with quoted rates. The same TD
