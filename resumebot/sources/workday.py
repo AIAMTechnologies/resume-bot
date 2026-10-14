@@ -874,8 +874,8 @@ class Workday(_BoardSource):
         async def fill_login(create: bool, pw: str = "") -> None:
             nonlocal password
             password = pw or password
-            await ctx.human.type(ctx.page.locator(A["email"]).first, email, typos=False)
-            await ctx.human.type(ctx.page.locator(A["password"]).first, password, typos=False)
+            await ctx.human.type(ctx.page.locator(A["email"]).filter(visible=True).first, email, typos=False)
+            await ctx.human.type(ctx.page.locator(A["password"]).filter(visible=True).first, password, typos=False)
             if create:
                 verify = ctx.page.locator(A["verify"])
                 if await verify.count():
@@ -895,14 +895,18 @@ class Workday(_BoardSource):
             await ctx.page.wait_for_selector(f'{A["email"]}, {A["file"]}, [data-automation-id="progressBar"]', timeout=20_000)
         except Exception:  # noqa: BLE001
             pass
+        email_box = ctx.page.locator(A["email"]).filter(visible=True)
         for _ in range(5):  # progress bar renders before the form fields
-            if await ctx.page.locator(A["email"]).count():
+            # Visible only: Thomson Reuters keeps a hidden email field in the page behind 'Sign in with email' (2026-10-14).
+            if await email_box.count():
                 break
             # Some tenants (CPP Investments) show Apple/Google/LinkedIn first and hide the email form behind a button.
             if await click_button(ctx, r"(sign in|sign up|log in|create (an )?account|continue|register) with email|use (my )?email"):
                 await ctx.human.pause(2, 3)
             await ctx.human.pause(1.5, 2.5)
-        if not await ctx.page.locator(A["email"]).count():
+        if not await email_box.count():
+            if await ctx.page.locator(A["email"]).count():
+                raise ManualRequired("Workday sign-in form is hidden behind a button the bot could not find")
             return None  # already signed in on this tenant (persistent profile)
         creating = bool(await ctx.page.locator(A["create"]).count())
 
