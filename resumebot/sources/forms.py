@@ -485,14 +485,13 @@ async def click_button(ctx: ApplyContext, *names: str, root: str = "body") -> bo
     """Click the first visible button/link matching any of the names (regex, case-insensitive)."""
     scope = ctx.page.locator(root).first
     for name in names:
-        btn = scope.get_by_role("button", name=re.compile(name, re.I))
-        if await btn.count() and await btn.first.is_visible():
-            await ctx.human.click(btn.first)
-            return True
-        link = scope.get_by_role("link", name=re.compile(name, re.I))
-        if await link.count() and await link.first.is_visible():
-            await ctx.human.click(link.first)
-            return True
+        # The first VISIBLE match: pages keep hidden duplicates of buttons (Thomson Reuters' Workday sign-in page,
+        # 2026-10-14), and checking only `.first` missed the real one.
+        for role in ("button", "link"):
+            hit = scope.get_by_role(role, name=re.compile(name, re.I)).filter(visible=True)
+            if await hit.count():
+                await ctx.human.click(hit.first)
+                return True
     return False
 
 
