@@ -151,6 +151,23 @@ def application_id(text: str) -> str:
     return m.group(1) if m else ""
 
 
+def start_date(notice: str, today=None) -> str:
+    """'2 weeks from offer' / '10 days' / 'immediately' -> MM/DD/YYYY counted from today (default two weeks)."""
+    from datetime import date, timedelta
+    today = today or date.today()
+    t = (notice or "").lower()
+    m = re.search(r"(\d+)\s*(week|day|month)", t)
+    if m:
+        n, unit = int(m.group(1)), m.group(2)
+        days = n * {"week": 7, "day": 1, "month": 30}[unit]
+    elif re.search(r"immediate|asap|now", t):
+        days = 7
+    else:
+        days = 14
+    d = today + timedelta(days=days)
+    return f"{d.month:02d}/{d.day:02d}/{d.year}"
+
+
 def same_title_ok(a: str | None, b: str | None) -> bool:
     """Two names for the same school/organisation ('McMaster University' / 'McMaster University - Hamilton')."""
     norm = lambda t: re.sub(r"[^a-z0-9 ]", " ", (t or "").lower()).split()  # noqa: E731
@@ -399,6 +416,8 @@ class Workday(_BoardSource):
                             fixed.append(label)
                         continue
                     value = value or await ctx.answer(Field(label, "date", None, True))  # "MM/DD/YYYY"
+                    if not re.match(r"\d{1,2}/\d{1,2}/\d{4}", value or "") and re.search(r"start|available|availability|join", label, re.I):
+                        value = start_date(value or "")  # "2 weeks from offer" -> a real date (RBC 2026-10-14)
                     m = re.match(r"(\d{1,2})/(\d{1,2})/(\d{4})", value or "")
                     if not m:
                         continue

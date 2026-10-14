@@ -90,3 +90,11 @@ def test_generic_field_only_when_true():
     assert W.choose_generic_field("Automation Engineering Technology", ["Electrical Engineering", "Other"]) == "Other"
     assert W.choose_generic_field("Automation Engineering Technology", ["Electrical Engineering", "Architectural Engineering"]) is None
     assert W.choose_generic_field("Strategic Management", ["Engineering", "Other"]) == "Other"
+
+
+def test_start_date_from_notice_period():
+    from datetime import date
+    from resumebot.sources.workday import start_date
+    assert start_date("2 weeks from offer", date(2026, 10, 14)) == "10/28/2026"
+    assert start_date("10 days", date(2026, 10, 14)) == "10/24/2026"
+    assert start_date("", date(2026, 12, 25)) == "01/08/2027"
