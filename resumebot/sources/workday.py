@@ -171,6 +171,8 @@ def pick_option(answer: str, options: list[str]) -> str | None:
     return scored[0][1] if scored and scored[0][0] else None
 
 
+from ..engine.questions import DECLINE_RE  # noqa: E402
+
 SYNONYMS = {
     "mobile": ["Personal Primary", "Personal", "Cell", "Mobile Phone", "Cellular", "Home"],
     "canada (+1)": ["Canada", "+1 Canada", "CA (+1)"],
@@ -467,16 +469,25 @@ class Workday(_BoardSource):
                     # Workday multiselect: typing filters nothing until Enter runs the search; search by the answer's
                     # most specific word first ("careers"), then the whole answer, then open the full prompt tree.
                     inp = box.locator('input').first
+                    pills = box.locator('[data-automation-id="selectedItem"]')
                     guess = await ctx.answer(Field(label, "select", None, True)) or ""
                     words = [x for x in re.split(r"[^A-Za-z0-9]+", guess) if len(x) > 3 and x.lower() not in ("company", "page", "site", "website", "other")]
                     found = False
-                    for term in ([words[0]] if words else []) + ([guess] if guess else []):
+                    # Self-identification lists are never typed into: Enter on a search that matches nothing makes some
+                    # tenants tick the listed options themselves (Autodesk 2026-10-14: 'Decline' + Enter ticked 5–16
+                    # ethnicities). Open the full list instead.
+                    terms = [] if re.search(self.EEO_RE, label, re.I) else ([words[0]] if words else []) + ([guess] if guess else [])
+                    for term in terms:
+                        before = await pills.count()
                         await ctx.human.click(inp)
                         await ctx.human.type(inp, term, typos=False)
                         await ctx.page.keyboard.press("Enter")
                         await ctx.human.pause(1.8, 2.8)
-                        self._trace(ctx, f"prompt '{label[:30]}' searched {term!r}: {await box.locator('[data-automation-id=selectedItem]').count()} selected, "
+                        added = await pills.count() - before
+                        self._trace(ctx, f"prompt '{label[:30]}' searched {term!r}: {added} ticked by the search, "
                                          f"{await opts_loc.filter(visible=True).count()} visible options", always=True)
+                        if added > 0:
+                            await self._remove_pills(ctx, box, keep=before)
                         if await opts_loc.filter(visible=True).count():
                             found = True
                             break
@@ -505,9 +516,13 @@ class Workday(_BoardSource):
                     continue
                 answer = await self._answer_for(ctx, label, options)
                 pick = pick_option(answer, options) if answer else None
+                if answer and re.search(DECLINE_RE, answer, re.I):
+                    # A decline answer only ever becomes a decline-style option, never a fuzzy neighbour.
+                    pick = next((o for o in options if re.search(DECLINE_RE, o, re.I)), None)
                 if pick is None and len(options) == 1:
                     pick = options[0]
-                self._trace(ctx, f"list '{label[:40]}' ({wdg['kind']}): answer={answer!r} pick={pick!r} options={options[:5]}", always=True)
+                self._trace(ctx, f"list '{label[:40]}' ({wdg['kind']}): answer={answer!r} pick={pick!r} "
+                                 f"options={options[:5] if pick else options[:40]}", always=True)
                 if pick is None:
                     self._unanswered[label] = options[:12]
                     await ctx.page.keyboard.press("Escape")
@@ -602,6 +617,24 @@ class Workday(_BoardSource):
         db.log(f"EEO guard stopped {ctx.job.company}: " + "; ".join(f"{f['label'][:40]} had {f['count'] or len(f['pills'])} pick(s)" for f in bad),
                level="warning", source=self.name, kind="apply", job_id=ctx.job.id)
         raise NeedsInput([(f["label"], "Decline to answer", []) for f in bad])
+
+    async def _remove_pills(self, ctx: ApplyContext, box, keep: int = 0) -> None:
+        """Untick selections the page made on its own (everything after the first `keep` pills)."""
+        for _ in range(40):
+            pills = box.locator('[data-automation-id="selectedItem"]')
+            if await pills.count() <= keep:
+                return
+            last = pills.nth(await pills.count() - 1)
+            charm = last.locator('[data-automation-id="DELETE_charm"], [role="button"], button')
+            try:
+                if await charm.count():
+                    await charm.first.click(timeout=4_000)
+                else:
+                    await last.click(timeout=4_000)
+                    await ctx.page.keyboard.press("Backspace")
+            except Exception:  # noqa: BLE001
+                return
+            await asyncio.sleep(0.25)
 
     async def _click_option(self, ctx: ApplyContext, opts_loc, text: str) -> bool:
         """Click the first VISIBLE option whose text is exactly `text`. Workday keeps hidden copies of option labels
