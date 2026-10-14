@@ -1081,6 +1081,7 @@ class Workday(_BoardSource):
         answers_log: dict[str, str] = {}
         self._unanswered: dict[str, list[str]] = {}
         last_heading = ""
+        stuck_on = ""  # the step already given one extra Save and Continue
         reloads = 0
         for page_no in range(MAX_PAGES):
             await guards.check_page(ctx.page)
@@ -1124,9 +1125,26 @@ class Workday(_BoardSource):
                     raise NeedsInput(guessed)
                 await ctx.human.pause(3, 6)
             if heading == last_heading:
+                flagged = await self._error_fields(ctx)
+                if not flagged and stuck_on != heading:
+                    # Nothing flagged: the click most likely landed on a list left open over the button (Autodesk
+                    # 2026-10-14, Ethnicity). Close popups and press Save and Continue once more.
+                    stuck_on = heading
+                    self._trace(ctx, "did not advance, nothing flagged: closing popups and retrying Save and Continue", always=True)
+                    for _ in range(2):
+                        await ctx.page.keyboard.press("Escape")
+                        await asyncio.sleep(0.3)
+                    try:
+                        await ctx.page.locator("body").click(position={"x": 5, "y": 5}, timeout=3_000)
+                    except Exception:  # noqa: BLE001
+                        pass
+                    last_heading = ""
+                    if await self._next(ctx):
+                        await ctx.human.pause(3, 5)
+                        continue
                 self._trace(ctx, "did not advance; state: " + await self._form_state(ctx), always=True)
                 await self._dump_fields(ctx, [])
-                flagged = await self._error_fields(ctx) or ["this step did not advance after Save and Continue"]
+                flagged = flagged or ["this step did not advance after Save and Continue"]
                 raise NeedsInput([(lbl, "", []) for lbl in flagged])
             last_heading = heading
             db.log(f"Workday step {page_no + 1}: {heading}", source=self.name, kind="apply", job_id=ctx.job.id)
