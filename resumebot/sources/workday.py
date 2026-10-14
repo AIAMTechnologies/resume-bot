@@ -10,6 +10,7 @@ Applying still needs a per-company Workday account; phase 1 prepares the tailore
 from __future__ import annotations
 
 import asyncio
+import difflib
 import random
 import re
 from datetime import datetime, timezone
@@ -148,6 +149,16 @@ APP_ID_RE = re.compile(r"(?:application|confirmation|reference)\s*(?:id|number|#
 def application_id(text: str) -> str:
     m = APP_ID_RE.search(text or "")
     return m.group(1) if m else ""
+
+
+def same_title_ok(a: str | None, b: str | None) -> bool:
+    """Two names for the same school/organisation ('McMaster University' / 'McMaster University - Hamilton')."""
+    norm = lambda t: re.sub(r"[^a-z0-9 ]", " ", (t or "").lower()).split()  # noqa: E731
+    x, y = norm(a), norm(b)
+    if not x or not y:
+        return False
+    core = [w for w in y if w not in ("university", "college", "of", "the", "school", "institute")]
+    return all(w in x for w in core) if core else " ".join(x) == " ".join(y)
 
 
 def pick_option(answer: str, options: list[str]) -> str | None:
@@ -751,6 +762,203 @@ class Workday(_BoardSource):
                     await inp.first.press("Tab")
                     answers_log[f"{r['row']} company"] = item.organization
 
+    # ---- education rows: school, degree and field of study come from the master profile, never from Workday's
+    # resume parser (CPP Investments 2026-10-14: "Architectural Engineering", "Advanced Diploma in Finance", no school).
+
+    @staticmethod
+    def degree_parts(title: str) -> tuple[str, str]:
+        """'Bachelor of Technology (B.Tech), Automation Engineering Technology' -> ('Bachelor of Technology', 'Automation
+        Engineering Technology'); 'Advanced Diploma, Chemical Engineering Technology (Process Automation)' -> (...)."""
+        degree, _, field = title.partition(",")
+        degree = re.sub(r"\(.*?\)", "", degree).strip()
+        field = re.sub(r"\(.*?\)", "", field).strip()
+        return degree, field
+
+    @staticmethod
+    def degree_level(text: str) -> str:
+        t = text.lower()
+        for level, rx in (("doctor", r"doctor|ph\.?d"), ("master", r"master|mba|m\.sc"), ("bachelor", r"bachelor|b\.tech|b\.sc|b\.a\b|undergrad|baccalaur"),
+                          ("diploma", r"diploma|college|certificate"), ("associate", r"associate")):
+            if re.search(rx, t):
+                return level
+        return ""
+
+    @classmethod
+    def choose_degree(cls, want: str, field: str, options: list[str]) -> str | None:
+        """Same level only, and never an option naming a different subject ('Advanced Diploma in Finance' for a chemical
+        engineering diploma). Generic wording ('Bachelors', 'Diploma') is preferred to a subject-specific one."""
+        level = cls.degree_level(want)
+        if not level:
+            return None
+        field_words = {w for w in re.split(r"[^a-z]+", field.lower()) if len(w) > 3}
+        best, score = None, -1.0
+        for o in options:
+            if cls.degree_level(o) != level:
+                continue
+            subject = re.search(r"\b(?:in|of)\s+(.+)$", o, re.I)
+            subj_words = {w for w in re.split(r"[^a-z]+", subject.group(1).lower()) if len(w) > 3} if subject else set()
+            if subj_words and not (subj_words & (field_words | {"technology", "engineering", "applied", "science", "sciences"})):
+                continue  # names another subject
+            sc = difflib.SequenceMatcher(None, want.lower(), o.lower()).ratio() + (0.3 if not subj_words else 0)
+            if want.lower().startswith("advanced") == o.lower().startswith("advanced"):
+                sc += 0.2
+            if sc > score:
+                best, score = o, sc
+        return best
+
+    @staticmethod
+    def choose_field(field: str, options: list[str]) -> str | None:
+        """The closest field of study, only when it shares the core subject words (no 'Architectural' for 'Automation')."""
+        words = [w for w in re.split(r"[^a-z]+", field.lower()) if len(w) > 3]
+        core = [w for w in words if w not in ("technology", "engineering", "studies", "science", "applied")] or words
+        best, score = None, 0.0
+        for o in options:
+            ol = o.lower()
+            if not any(w in ol for w in core):
+                continue
+            sc = difflib.SequenceMatcher(None, field.lower(), ol).ratio() + 0.1 * sum(w in ol for w in words)
+            if sc > score:
+                best, score = o, sc
+        return best
+
+    async def _prompt_options(self, ctx: ApplyContext, box, query: str) -> list[str]:
+        """Type a search into a Workday prompt, untick anything the search ticked by itself, return the visible options."""
+        inp = box.locator("input").first
+        pills = box.locator('[data-automation-id="selectedItem"]')
+        before = await pills.count()
+        await inp.fill("")
+        await ctx.human.type(inp, query, typos=False)
+        await ctx.page.keyboard.press("Enter")
+        await ctx.human.pause(1.6, 2.4)
+        if await pills.count() > before:
+            await self._remove_pills(ctx, box, keep=before)
+        opts = ctx.page.locator('[data-automation-id="promptOption"], [data-automation-id="promptLeafNode"], [role="option"]').filter(visible=True)
+        return list(dict.fromkeys(t.strip() for t in await opts.all_inner_texts() if t.strip()))
+
+    async def _set_prompt(self, ctx: ApplyContext, box, queries: list[str], choose) -> str | None:
+        await self._remove_pills(ctx, box, keep=0)
+        opts_loc = ctx.page.locator('[data-automation-id="promptOption"], [data-automation-id="promptLeafNode"], [role="option"]')
+        seen: list[str] = []
+        for q in [x for x in dict.fromkeys(queries) if x]:
+            options = await self._prompt_options(ctx, box, q)
+            seen += [o for o in options if o not in seen]
+            pick = choose(options)
+            if pick and await self._click_option(ctx, opts_loc.filter(visible=True), pick):
+                await ctx.human.pause(0.8, 1.4)
+                await ctx.page.keyboard.press("Escape")
+                return pick
+            await ctx.page.keyboard.press("Escape")
+        self._unanswered_options = seen[:30]
+        return None
+
+    async def _set_listbox(self, ctx: ApplyContext, box, choose) -> str | None:
+        btn = box.locator('button[aria-haspopup="listbox"]').first
+        await ctx.page.keyboard.press("Escape")
+        await btn.scroll_into_view_if_needed(timeout=10_000)
+        await btn.click(timeout=10_000)
+        await ctx.human.pause(1.2, 2.0)
+        opts_loc = ctx.page.locator('[role="listbox"] [role="option"], [data-automation-id="promptOption"]').filter(visible=True)
+        options = list(dict.fromkeys(t.strip() for t in await opts_loc.all_inner_texts() if t.strip()))
+        pick = choose(options)
+        if pick and await self._click_option(ctx, opts_loc, pick):
+            await ctx.human.pause(0.6, 1.2)
+            return pick
+        await ctx.page.keyboard.press("Escape")
+        self._unanswered_options = options[:30]
+        return None
+
+    async def _fix_education_rows(self, ctx: ApplyContext, answers_log: dict[str, str]) -> None:
+        from ..profile import master
+        try:
+            rows = await ctx.page.evaluate("""() => {
+                const ids = [...document.querySelectorAll('[data-fkit-id*="--schoolName"], [data-fkit-id*="--school"], [data-fkit-id*="--degree"], [data-fkit-id*="--fieldOfStudy"]')]
+                    .map(f => f.getAttribute('data-fkit-id').split('--')[0]);
+                return [...new Set(ids)].map(row => {
+                    const box = n => document.querySelector('[data-fkit-id="' + row + '--' + n + '"]');
+                    const txt = n => { const b = box(n); if (!b) return null;
+                        const pills = [...b.querySelectorAll('[data-automation-id="selectedItem"]')].map(p => (p.innerText || '').trim());
+                        const btn = b.querySelector('button[aria-haspopup="listbox"]'); const inp = b.querySelector('input[type="text"]:not([data-uxi-widget-type="selectinput"])');
+                        return pills.length ? pills.join(' | ') : (btn ? (btn.innerText || '').trim() : (inp ? inp.value : '')); };
+                    const year = n => { const y = document.querySelector('[data-fkit-id="' + row + '--' + n + '"] [data-automation-id="dateSectionYear-input"]'); return y ? y.value : ''; };
+                    return {row, school: txt('schoolName') ?? txt('school'), degree: txt('degree'), field: txt('fieldOfStudy'),
+                            from: year('firstYearAttended'), to: year('lastYearAttended')};
+                });
+            }""")
+        except Exception as error:  # noqa: BLE001
+            self._trace(ctx, f"education scan failed: {error}"[:200], always=True)
+            return
+        if not rows:
+            return
+        self._unanswered_options: list[str] = []
+        items = [it for it in master.all_items() if it.kind == "education"]
+        problems: list[tuple[str, str, list[str]]] = []
+        for idx, r in enumerate(rows):
+            item = next((it for it in items if it.start and r.get("from") and str(it.start)[:4] == r["from"]), None) \
+                or (items[idx] if idx < len(items) else None)
+            if item is None:
+                problems.append((f"Education row {idx + 1} (Workday added a degree that is not in your profile: {r.get('degree')})",
+                                 "remove the row", []))
+                continue
+            degree, field = self.degree_parts(item.title)
+            row = r["row"]
+            self._trace(ctx, f"education {row}: page school={r.get('school')!r} degree={r.get('degree')!r} field={r.get('field')!r} "
+                             f"-> profile {item.organization!r} / {degree!r} / {field!r}", always=True)
+            # School
+            if r.get("school") is not None and item.organization and not same_title_ok(r.get("school"), item.organization):
+                box = ctx.page.locator(f'[data-fkit-id="{row}--schoolName"], [data-fkit-id="{row}--school"]').first
+                if await box.locator('input[data-uxi-widget-type="selectinput"]').count():
+                    org = item.organization
+                    pick = await self._set_prompt(ctx, box, [org, org.split()[0]],
+                                                  lambda opts: next((o for o in opts if same_title_ok(o, org)), None))
+                else:
+                    inp = box.locator("input").first
+                    await inp.fill(item.organization)
+                    await inp.press("Tab")
+                    pick = item.organization
+                if pick:
+                    answers_log[f"{row} school"] = pick
+                else:
+                    problems.append((f"School for “{item.title}”", item.organization, self._unanswered_options))
+            elif r.get("school") is not None and not item.organization and not r.get("school"):
+                problems.append((f"School for “{item.title}” (not in your profile)", "", []))
+            # Degree
+            if r.get("degree") is not None:
+                current = r.get("degree") or ""
+                if not current or current.lower() == "select one" or self.choose_degree(degree, field, [current]) is None:
+                    box = ctx.page.locator(f'[data-fkit-id="{row}--degree"]').first
+                    if await box.locator('button[aria-haspopup="listbox"]').count():
+                        pick = await self._set_listbox(ctx, box, lambda opts: self.choose_degree(degree, field, opts))
+                    else:
+                        pick = await self._set_prompt(ctx, box, [degree, degree.split()[0]], lambda opts: self.choose_degree(degree, field, opts))
+                    if pick:
+                        answers_log[f"{row} degree"] = pick
+                    else:
+                        problems.append((f"Degree for “{item.title}”", degree, self._unanswered_options))
+            # Field of study
+            if r.get("field") is not None and field:
+                current = r.get("field") or ""
+                if not current or "|" in current or self.choose_field(field, [current]) is None:
+                    box = ctx.page.locator(f'[data-fkit-id="{row}--fieldOfStudy"]').first
+                    words = [w for w in re.split(r"[^A-Za-z]+", field) if len(w) > 3]
+                    if await box.locator('input[data-uxi-widget-type="selectinput"]').count():
+                        pick = await self._set_prompt(ctx, box, [field, " ".join(words[:2]), words[0] if words else ""],
+                                                      lambda opts: self.choose_field(field, opts))
+                    elif await box.locator('button[aria-haspopup="listbox"]').count():
+                        pick = await self._set_listbox(ctx, box, lambda opts: self.choose_field(field, opts))
+                    else:
+                        inp = box.locator("input").first
+                        await inp.fill(field)
+                        await inp.press("Tab")
+                        pick = field
+                    if pick:
+                        answers_log[f"{row} field of study"] = pick
+                    else:
+                        problems.append((f"Field of study for “{item.title}”", field, self._unanswered_options))
+        if problems:
+            db.log(f"Education rows need you ({ctx.job.company}): " + "; ".join(p[0] for p in problems)[:300],
+                   level="warning", source=self.name, kind="apply", job_id=ctx.job.id)
+            raise NeedsInput(problems)
+
     def _row_date(self, wdg: dict) -> str:
         """Start/end date for a work-experience or education row, from the master profile (MM/DD/YYYY)."""
         from ..profile import master
@@ -1037,6 +1245,7 @@ class Workday(_BoardSource):
         answers_log.update(await fill_form(ctx, "main"))
         self._trace(ctx, "after fill_form: " + await self._form_state(ctx))
         await self._fix_experience_rows(ctx, answers_log)
+        await self._fix_education_rows(ctx, answers_log)
         await self._fill_textareas(ctx, answers_log)
         widgets_done = await self._fix_widgets(ctx, only_errors=False)
         for label in widgets_done:

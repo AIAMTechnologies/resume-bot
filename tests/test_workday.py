@@ -65,3 +65,20 @@ def test_phone_type_synonyms_cover_tenant_vocabularies():
     opts = ["Select One", "Business Primary", "Business Secondary", "Personal Primary", "Personal Secondary"]
     assert workday.pick_option("Mobile", opts) is None
     assert any(workday.pick_option(a, opts) == "Personal Primary" for a in workday.SYNONYMS["mobile"])
+
+
+def test_education_rows_follow_the_profile_not_the_resume_parser():
+    """CPP Investments 2026-10-14: Workday's parser proposed 'Architectural Engineering' and 'Advanced Diploma in
+    Finance' for a B.Tech in Automation Engineering Technology and a chemical engineering diploma."""
+    from resumebot.sources.workday import Workday as W, same_title_ok
+    assert W.degree_parts("Bachelor of Technology (B.Tech), Automation Engineering Technology") == \
+        ("Bachelor of Technology", "Automation Engineering Technology")
+    assert W.choose_degree("Bachelor of Technology", "Automation Engineering Technology",
+                           ["Select One", "Bachelors", "Masters", "Advanced Diploma in Finance"]) == "Bachelors"
+    assert W.choose_degree("Advanced Diploma", "Chemical Engineering Technology",
+                           ["Bachelors", "Advanced Diploma in Finance", "Diploma", "Advanced Diploma"]) == "Advanced Diploma"
+    assert W.choose_degree("Advanced Diploma", "Chemical Engineering Technology", ["Advanced Diploma in Finance"]) is None
+    assert W.choose_field("Automation Engineering Technology", ["Architectural Engineering", "Automation Engineering"]) == "Automation Engineering"
+    assert W.choose_field("Automation Engineering Technology", ["Architectural Engineering", "Electrical Engineering"]) is None
+    assert same_title_ok("McMaster University - Hamilton", "McMaster University")
+    assert not same_title_ok("York University", "McMaster University")
