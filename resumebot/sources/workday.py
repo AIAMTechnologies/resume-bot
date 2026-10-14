@@ -821,6 +821,20 @@ class Workday(_BoardSource):
                 best, score = o, sc
         return best
 
+    GENERIC_FIELDS = ["engineering technology", "engineering technologies", "engineering", "applied science",
+                      "applied sciences", "other"]
+
+    @classmethod
+    def choose_generic_field(cls, field: str, options: list[str]) -> str | None:
+        """When a tenant's list has no entry for the actual subject: a generic entry that is still true
+        ('Engineering Technology', 'Engineering', 'Other') — never another discipline."""
+        low = {o.strip().lower(): o for o in options}
+        engineering = "engineer" in field.lower()
+        for g in cls.GENERIC_FIELDS:
+            if g in low and (engineering or not g.startswith("engineering")):
+                return low[g]
+        return None
+
     async def _prompt_options(self, ctx: ApplyContext, box, query: str) -> list[str]:
         """Type a search into a Workday prompt, untick anything the search ticked by itself, return the visible options."""
         inp = box.locator("input").first
@@ -943,8 +957,12 @@ class Workday(_BoardSource):
                     if await box.locator('input[data-uxi-widget-type="selectinput"]').count():
                         pick = await self._set_prompt(ctx, box, [field, " ".join(words[:2]), words[0] if words else ""],
                                                       lambda opts: self.choose_field(field, opts))
+                        if not pick:  # no entry for the subject itself: a generic, still-true entry
+                            pick = await self._set_prompt(ctx, box, ["Engineering Technology", "Engineering", "Applied Science", "Other"],
+                                                          lambda opts: self.choose_generic_field(field, opts))
                     elif await box.locator('button[aria-haspopup="listbox"]').count():
-                        pick = await self._set_listbox(ctx, box, lambda opts: self.choose_field(field, opts))
+                        pick = await self._set_listbox(ctx, box, lambda opts: self.choose_field(field, opts)
+                                                       or self.choose_generic_field(field, opts))
                     else:
                         inp = box.locator("input").first
                         await inp.fill(field)

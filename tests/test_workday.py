@@ -82,3 +82,11 @@ def test_education_rows_follow_the_profile_not_the_resume_parser():
     assert W.choose_field("Automation Engineering Technology", ["Architectural Engineering", "Electrical Engineering"]) is None
     assert same_title_ok("McMaster University - Hamilton", "McMaster University")
     assert not same_title_ok("York University", "McMaster University")
+
+
+def test_generic_field_only_when_true():
+    from resumebot.sources.workday import Workday as W
+    assert W.choose_generic_field("Automation Engineering Technology", ["Electrical Engineering", "Engineering", "Other"]) == "Engineering"
+    assert W.choose_generic_field("Automation Engineering Technology", ["Electrical Engineering", "Other"]) == "Other"
+    assert W.choose_generic_field("Automation Engineering Technology", ["Electrical Engineering", "Architectural Engineering"]) is None
+    assert W.choose_generic_field("Strategic Management", ["Engineering", "Other"]) == "Other"
