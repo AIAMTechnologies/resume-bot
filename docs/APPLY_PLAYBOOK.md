@@ -111,6 +111,10 @@ Biggest time sinks, in order: AI tailoring (~1–3 min) > unknown questions goin
   ("Prefer not to respond (Canada)"), and the **EEO guard** checks every page before Save and Continue — any field
   holding more than one pick or a pick that isn't decline / the configured value is cleared and the job stops for you.
 - A step that doesn't advance with nothing flagged gets one more Save and Continue after closing open lists.
+- **Thomson Reuters (thomsonreuters.wd5):** the apply link redirects to a separate /login page with Apple/Google and a
+  'Sign in with email' button (`SignInWithEmailButton`, now clicked by id after the cookie banner). After the email
+  sign-in the page returned to the social-login screen and the bot read that as signed in — unresolved, parked as a
+  card on 2026-10-14. Next time: watch the account step with WORKDAY_TRACE=1 before retrying (account lock risk).
 - **LinkedIn → Workday:** `scripts/linkedin_to_workday.py` finds LinkedIn postings that live on a Workday site
   (known tenants, else a probe of the common hosts + robots.txt) and moves them to the applier. 2026-10-14: 86 in-target
   postings checked, 11 on Workday (Autodesk added to companies.yaml); LinkedIn reroutes to Workday are now queued,
