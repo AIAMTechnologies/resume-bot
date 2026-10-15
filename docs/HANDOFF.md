@@ -171,6 +171,18 @@ that could reach it with every Yes is held up to `ats.hold_hours` (48) — `next
 until the questions are answered or the hold expires, then it applies at the best truthful score. A draft that can't
 reach `ats.min_potential_score` (80) even then goes to review as a weaker fit.
 
+## Workday data quality audit (2026-10-15)
+- **Empty My Experience:** 7 of 16 Workday submissions to 2026-10-15 went out with empty work-history / education
+  sections (My Experience had 2–8 fields): TD Senior Manager Governance & Control (Oct 12), BDO Senior Manager InfoSec,
+  Interac Incident Management Lead, CIBC Director Advanced Analytics & AI (Oct 13), RBC Manager Technology Risk
+  Governance (Oct 14), RBC Senior Manager IT Risk & Controls and Manulife Manager Technology & Cyber Risk (Oct 15).
+  Cause: resuming a saved draft skips 'Autofill with Resume'. Fixed in 9b333ba (`_ensure_rows`). The resume PDF was
+  attached to all of them.
+- **Education values:** before 2026-10-14 noon the parser's education values went out unchecked (CPP draft showed
+  'Architectural Engineering' / 'Advanced Diploma in Finance'). Fixed by `_fix_education_rows` + generic fallback.
+- **Ethnicity:** Autodesk's multiselect self-ticked 5–16 ethnicities when the bot typed 'Decline'; the EEO guard
+  caught it before submission. Earlier submissions that logged EEO answers show decline / male only.
+
 ## Inbox: every 12 h with a digest (2026-10-14, Ammar: "a cron job that checks every 12 hours")
 - `inbox.poll_minutes: 720`; `inbox/gmail.check_inbox` runs only when 12 h have passed since `kv inbox_last_check_at`
   (restarts don't re-run it) and sends ONE Telegram digest per check: offers / interviews / assessments / rejections /
