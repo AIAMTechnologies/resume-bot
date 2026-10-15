@@ -1033,7 +1033,13 @@ class Workday(_BoardSource):
         unused = list(items)
         pairs: list = []
         for r in rows:
-            item = next((it for it in unused if it.organization and same_title_ok(r.get("school"), it.organization)), None) \
+            same_school = [it for it in unused if it.organization and same_title_ok(r.get("school"), it.organization)]
+            if len(same_school) > 1:  # two degrees from one school (McMaster): the row's years, then its degree level
+                by_year = [it for it in same_school if it.start and r.get("from") and str(it.start)[:4] == r["from"]]
+                level = self.degree_level(r.get("degree") or "")
+                by_level = [it for it in same_school if level and self.degree_level(self.degree_parts(it.title)[0]) == level]
+                same_school = by_year or by_level or same_school
+            item = (same_school[0] if same_school else None) \
                 or next((it for it in unused if it.start and r.get("from") and str(it.start)[:4] == r["from"]), None)
             if item:
                 unused.remove(item)
