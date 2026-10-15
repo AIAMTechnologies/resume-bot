@@ -243,3 +243,5 @@ workday:
   - "oh.wd3/OH  # Ontario Health"
   - "bci.wd10/BCI_Careers  # BCI"
   - "osfibsif.wd10/OSFI  # OSFI"
+  # added 2026-10-14 from LinkedIn postings (scripts/linkedin_to_workday.py)
+  - "autodesk.wd1/Ext"  # Autodesk

@@ -98,3 +98,12 @@ def test_start_date_from_notice_period():
     assert start_date("2 weeks from offer", date(2026, 10, 14)) == "10/28/2026"
     assert start_date("10 days", date(2026, 10, 14)) == "10/24/2026"
     assert start_date("", date(2026, 12, 25)) == "01/08/2027"
+
+
+def test_generic_field_wordings_used_by_bank_tenants():
+    from resumebot.sources.workday import Workday as W
+    assert W.choose_generic_field("Automation Engineering Technology", ["Chemical", "Computer Engineering", "General Engineering"]) == "General Engineering"
+    assert W.choose_generic_field("Automation Engineering Technology", ["Engineering, General", "Other"]) == "Engineering, General"
+    assert W.choose_generic_field("Automation Engineering Technology", ["Engineering Technologies/Technicians", "Engineering"]) == "Engineering Technologies/Technicians"
+    assert W.choose_field("Automation Engineering Technology", ["Mechatronics, Robotics, and Automation Engineering", "Aerospace Engineering"]) == \
+        "Mechatronics, Robotics, and Automation Engineering"

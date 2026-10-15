@@ -843,15 +843,26 @@ class Workday(_BoardSource):
     GENERIC_FIELDS = ["engineering technology", "engineering technologies", "engineering", "applied science",
                       "applied sciences", "other"]
 
+    GENERIC_RX = [  # most specific first; each is still true for any engineering degree
+        r"^engineering technolog(y|ies)(\s*[/,]\s*technicians?)?$",
+        r"^(general engineering|engineering,? general|engineering \(general\)|engineering - general)$",
+        r"^engineering$",
+        r"^applied sciences?$",
+        r"^other$",
+    ]
+
     @classmethod
     def choose_generic_field(cls, field: str, options: list[str]) -> str | None:
         """When a tenant's list has no entry for the actual subject: a generic entry that is still true
-        ('Engineering Technology', 'Engineering', 'Other') — never another discipline."""
-        low = {o.strip().lower(): o for o in options}
+        ('Engineering Technology', 'General Engineering', 'Engineering', 'Other') — never another discipline."""
         engineering = "engineer" in field.lower()
-        for g in cls.GENERIC_FIELDS:
-            if g in low and (engineering or not g.startswith("engineering")):
-                return low[g]
+        clean = {re.sub(r"\s*\(suggested\)\s*$", "", o.strip(), flags=re.I).lower(): o for o in options}
+        for rx in cls.GENERIC_RX:
+            if "engineering" in rx and not engineering:
+                continue
+            for low, orig in clean.items():
+                if re.match(rx, low):
+                    return orig
         return None
 
     async def _prompt_options(self, ctx: ApplyContext, box, query: str) -> list[str]:
@@ -991,7 +1002,7 @@ class Workday(_BoardSource):
                         pick = await self._set_prompt(ctx, box, [field, " ".join(words[:2]), words[0] if words else ""],
                                                       lambda opts: self.choose_field(field, opts))
                         if not pick:  # no entry for the subject itself: a generic, still-true entry
-                            pick = await self._set_prompt(ctx, box, ["Engineering Technology", "Engineering", "Applied Science", "Other"],
+                            pick = await self._set_prompt(ctx, box, ["Engineering Technology", "General Engineering", "Engineering", "Applied Science", "Other"],
                                                           lambda opts: self.choose_generic_field(field, opts))
                     elif await box.locator('button[aria-haspopup="listbox"]').count():
                         pick = await self._set_listbox(ctx, box, lambda opts: self.choose_field(field, opts)
