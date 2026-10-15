@@ -781,6 +781,95 @@ class Workday(_BoardSource):
                     await inp.first.press("Tab")
                     answers_log[f"{r['row']} company"] = item.organization
 
+    # ---- empty My Experience: a resumed draft skips Workday's resume parse, so the work-history and education
+    # sections stay empty (7 of 16 submissions to 2026-10-15). Add the rows from the master profile.
+
+    async def _click_add(self, ctx: ApplyContext, section: str) -> bool:
+        named = ctx.page.get_by_role("button", name=re.compile(rf"^add( another)?\s+{section}$", re.I)).filter(visible=True)
+        if await named.count():
+            await named.first.scroll_into_view_if_needed(timeout=8_000)
+            await named.first.click(timeout=8_000)
+            return True
+        near = ctx.page.locator(f"xpath=//*[normalize-space()='{section}']/following::button"
+                                f"[normalize-space()='Add' or normalize-space()='Add Another'][1]").filter(visible=True)
+        if await near.count():
+            await near.first.scroll_into_view_if_needed(timeout=8_000)
+            await near.first.click(timeout=8_000)
+            return True
+        return False
+
+    async def _last_row(self, ctx: ApplyContext, field: str) -> str:
+        ids = await ctx.page.locator(f'[data-fkit-id*="--{field}"]').evaluate_all("els => els.map(e => e.getAttribute('data-fkit-id'))")
+        return ids[-1].split("--")[0] if ids else ""
+
+    async def _type_date(self, ctx: ApplyContext, row: str, field: str, raw: str) -> None:
+        m = re.match(r"(\d{4})(?:-(\d{2}))?", str(raw or ""))
+        if not m:
+            return
+        box = ctx.page.locator(f'[data-fkit-id="{row}--{field}"]').first
+        for part, val in (("Month", m.group(2) or "01"), ("Year", m.group(1))):
+            inp = box.locator(f'[data-automation-id="dateSection{part}-input"]')
+            if await inp.count():
+                await inp.first.scroll_into_view_if_needed(timeout=8_000)
+                await inp.first.focus()
+                await inp.first.press("Control+a")
+                await ctx.page.keyboard.type(val, delay=60)
+        await ctx.page.keyboard.press("Tab")
+
+    async def _fill_text(self, ctx: ApplyContext, row: str, field: str, value: str) -> None:
+        if not value:
+            return
+        inp = ctx.page.locator(f'[data-fkit-id="{row}--{field}"] input[type="text"], [data-fkit-id="{row}--{field}"] textarea').first
+        if await inp.count():
+            await inp.scroll_into_view_if_needed(timeout=8_000)
+            await inp.fill(value)
+            await inp.press("Tab")
+
+    async def _ensure_rows(self, ctx: ApplyContext, answers_log: dict[str, str]) -> None:
+        from ..profile import master
+        if not await ctx.page.get_by_text(re.compile(r"^\s*work experience\s*$", re.I)).count():
+            return  # not the My Experience step
+        items = master.all_items()
+        jobs = [i for i in items if i.kind == "experience"][:6]
+        schools = [i for i in items if i.kind == "education" and i.organization]
+        added_jobs = added_schools = 0
+        if not await ctx.page.locator('[data-fkit-id*="--jobTitle"]').count():
+            for it in jobs:
+                if not await self._click_add(ctx, "Work Experience"):
+                    break
+                await ctx.human.pause(1.2, 2.0)
+                row = await self._last_row(ctx, "jobTitle")
+                if not row:
+                    break
+                await self._fill_text(ctx, row, "jobTitle", it.title)
+                await self._fill_text(ctx, row, "companyName", it.organization)
+                await self._fill_text(ctx, row, "location", it.location)
+                await self._type_date(ctx, row, "startDate", it.start)
+                if not it.end or str(it.end).lower() in ("present", "current"):
+                    cb = ctx.page.locator(f'[data-fkit-id="{row}--currentlyWorkHere"] input[type="checkbox"]')
+                    if await cb.count() and not await cb.first.is_checked():
+                        await cb.first.check(force=True)
+                else:
+                    await self._type_date(ctx, row, "endDate", it.end)
+                await self._fill_text(ctx, row, "roleDescription", "\n".join(f"• {b}" for b in (it.bullets or [])[:8])[:1900])
+                added_jobs += 1
+        if not await ctx.page.locator('[data-fkit-id*="--schoolName"], [data-fkit-id*="--school"]').count():
+            for it in schools:
+                if not await self._click_add(ctx, "Education"):
+                    break
+                await ctx.human.pause(1.2, 2.0)
+                row = await self._last_row(ctx, "schoolName") or await self._last_row(ctx, "degree")
+                if not row:
+                    break
+                await self._type_date(ctx, row, "firstYearAttended", it.start)
+                if it.end:
+                    await self._type_date(ctx, row, "lastYearAttended", it.end)
+                added_schools += 1
+        if added_jobs or added_schools:
+            self._trace(ctx, f"My Experience was empty: added {added_jobs} job(s) and {added_schools} school(s) from the profile", always=True)
+            answers_log["Work experience rows added"] = str(added_jobs)
+            answers_log["Education rows added"] = str(added_schools)
+
     # ---- education rows: school, degree and field of study come from the master profile, never from Workday's
     # resume parser (CPP Investments 2026-10-14: "Architectural Engineering", "Advanced Diploma in Finance", no school).
 
@@ -1306,6 +1395,7 @@ class Workday(_BoardSource):
         await self._reserve_widgets(ctx)
         answers_log.update(await fill_form(ctx, "main"))
         self._trace(ctx, "after fill_form: " + await self._form_state(ctx))
+        await self._ensure_rows(ctx, answers_log)
         await self._fix_experience_rows(ctx, answers_log)
         await self._fix_education_rows(ctx, answers_log)
         await self._fill_textareas(ctx, answers_log)
