@@ -218,3 +218,39 @@ async def test_review_page_has_source_tabs_that_filter(client):
     assert 'TabCo LinkedIn' in everything and 'TabCo Greenhouse' in everything
     assert 'TabCo LinkedIn' in only_linkedin and 'TabCo Greenhouse' not in only_linkedin
     assert 'Nothing waiting from lever' in nothing
+
+
+async def test_preview_approval_is_scoped_and_does_not_change_saved_pdf(client, job, prepared, monkeypatch):
+    from resumebot.profile import master
+    from resumebot.resume import evidence
+    from resumebot.models import ProfileItem
+    source = db.save(ProfileItem(kind="experience", title="Tester", organization="Approval Co",
+                                 bullets=["Planned a migration."]))
+    ref = next(k for k, f in evidence.catalog([source]).items() if f.field == "bullet")
+    await drafts.prepare(job)
+    draft = drafts.get(job.id)
+    draft["evidence"] = [{"fact":ref, "section":"bullet", "original":"Planned a migration.",
+                          "text":"Planned a migration.", "suggestion":"Planned the software migration.",
+                          "title":source.title, "organization":source.organization}]
+    db.kv_set(f"draft:{job.id}", draft)
+    async with client:
+        html = (await client.get(f"/jobs/{job.id}/preview")).text
+        assert "Source evidence and wording" in html and "Suggested edit" in html
+        data = {"fact":ref, "version":draft["version"], "wording":"Planned the software migration."}
+        url=f"/jobs/{job.id}/preview/wording"
+        assert (await client.post(url,data={**data,"version":"old"})).status_code == 409
+        assert (await client.post(url,data={**data,"fact":"unknown"})).status_code == 400
+        assert (await client.post(url,data=data)).status_code == 303
+    assert evidence.catalog(master.all_items(),evidence.approved_wordings())[ref].approved == data["wording"]
+    assert drafts.load(job.id, draft["version"])[0].resume_pdf.read_bytes() == prepared.read_bytes()
+
+
+async def test_failed_refresh_preserves_ready_version(job, prepared, monkeypatch):
+    await drafts.prepare(job)
+    version = drafts.get(job.id)["version"]
+    async def fail(job):
+        raise RuntimeError("generator unavailable")
+    monkeypatch.setattr(pipeline,"prepare",fail)
+    with pytest.raises(RuntimeError):
+        await drafts.prepare(job,refresh=True)
+    assert drafts.load(job.id,version)[0].resume_pdf.is_file()

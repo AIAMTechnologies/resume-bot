@@ -248,6 +248,24 @@ async def resume_preview(request: Request, job_id: int):
                 busy=actions.busy(job_id), events=events, active="jobs")
 
 
+@app.post("/jobs/{job_id}/preview/wording")
+async def approve_wording(request: Request, job_id: int, version: str = Form(...),
+                          fact: str = Form(...), wording: str = Form(...)):
+    from ..resume import evidence
+    draft = drafts.get(job_id)
+    if not draft or draft.get("status") != "ready" or version != draft["version"]:
+        raise HTTPException(409, "Open the latest preview before saving wording.")
+    if not any(row["fact"] == fact and row["section"] == "bullet" for row in draft.get("evidence", [])):
+        raise HTTPException(400, "Choose a bullet from this preview.")
+    if fact not in evidence.catalog(master.all_items()):
+        raise HTTPException(409, "The source fact changed. Generate a fresh preview.")
+    wording = wording.strip()
+    if not wording or len(wording) > 1200 or evidence.PLACEHOLDER.search(wording):
+        raise HTTPException(400, "Enter complete, confirmed wording (up to 1,200 characters).")
+    db.kv_set(f"resume-wording:{fact}", wording)
+    return back(request, f"/jobs/{job_id}/preview", msg="Wording approved for future drafts.")
+
+
 @app.get("/review", response_class=HTMLResponse)
 async def review_page(request: Request, source: str = ""):
     items = stats.pending_reviews()
@@ -267,8 +285,8 @@ async def review_page(request: Request, source: str = ""):
 
 @app.post("/review/{item_id}")
 async def review_action(request: Request, item_id: int, action: str = Form(...), answer: str = Form("")):
-    review.resolve(item_id, action, answer)
-    return back(request, "/review")
+    message = review.resolve(item_id, action, answer)
+    return back(request, "/review", msg=message)
 
 
 @app.get("/profile", response_class=HTMLResponse)

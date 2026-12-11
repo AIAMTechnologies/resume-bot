@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import difflib
+from datetime import datetime
 import re
 from typing import Iterable
 
@@ -97,9 +98,20 @@ def all_items(include_hidden: bool = False) -> list[ProfileItem]:
         if not include_hidden:
             q = q.where(ProfileItem.hidden == False)  # noqa: E712
         items = list(s.exec(q))
-    def recency(i: ProfileItem) -> str:
-        end = "9999" if i.end.lower() in ("present", "current") else i.end
-        return f"{end or i.start}|{i.start}"
+    def month(value: str) -> tuple[int, int]:
+        text = value.strip()
+        if text.casefold() in {"present", "current", "ongoing"}:
+            return (9999, 12)
+        for fmt in ("%Y-%m-%d", "%Y-%m", "%B %Y", "%b %Y", "%Y"):
+            try:
+                date = datetime.strptime(text, fmt)
+                return date.year, date.month
+            except ValueError:
+                continue
+        return (0, 0)
+
+    def recency(i: ProfileItem):
+        return month(i.end or i.start), month(i.start)
 
     # Newest first within each kind, like a resume.
     items.sort(key=recency, reverse=True)

@@ -113,7 +113,10 @@ def resolve(item_id: int, action: str, answer: str = "") -> str:
             item.status, item.answer = "answered", value
             if (item.context or "").startswith("profile-gap:"):
                 from . import gaps
-                msg = gaps.record_answer(item, value)
+                try:
+                    msg = gaps.record_answer(item, value)
+                except ValueError as error:
+                    return str(error)
             else:
                 remember(item.question, value)
                 if job:

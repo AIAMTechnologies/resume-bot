@@ -25,7 +25,6 @@ from ..resume import ats
 PREFIX = "profile-gap:"
 KV_NO = "profile_gap_no"
 CONFIRMED_TITLE = "Confirmed experience (gap questions)"
-_STOP = {"and", "of", "the", "for", "with", "in", "to", "a", "or"}
 
 
 def norm(term: str) -> str:
@@ -41,11 +40,7 @@ def known(term: str, evidence: str | None = None) -> bool:
     n = norm(term)
     if not n:
         return True
-    if ats.has_keyword(f" {ev} ", term):
-        return True
-    words = [w for w in re.split(r"[^a-z0-9+#.]+", n) if w and w not in _STOP]
-    ev_words = set(re.split(r"[^a-z0-9+#.]+", ev))
-    return bool(words) and all(w in ev_words for w in words)
+    return ats.has_keyword(f" {ev} ", term)
 
 
 def declined(term: str) -> bool:
@@ -87,7 +82,7 @@ def ask(job: Job, terms: list[str]) -> list[int]:
             ids.append(pending[key].id)
             continue
         item = db.save(ReviewItem(job_id=job.id, kind="question", context=f"{PREFIX}{key}",
-                                  question=f"Profile gap — have you done “{term}”? Reply “Yes + one line on where and when”, or “No”."))
+                                  question=f"Profile gap — have you done “{term}”? Reply No, or begin with Studied, Assisted, Owned or Yes and give where and when."))
         pending[key] = item
         ids.append(item.id)
     db.kv_set("profile_gap_counts", counts)
@@ -105,20 +100,28 @@ def record_answer(item: ReviewItem, answer: str) -> str:
             nos.append(key)
         db.kv_set(KV_NO, nos)
         return f"Noted: no “{term}” — I won't ask again."
-    detail = re.sub(r"^\s*yes\b[\s,.:;-]*", "", answer, flags=re.I).strip()
+    response = re.match(r"^\s*(yes|studied|assisted|owned)\b[\s,.:;-]*(.*)$", answer, re.I | re.S)
+    level, detail = (response[1].lower(), response[2].strip()) if response else ("", "")
+    if not detail or (level == "yes" and re.search(
+            r"\b(only studied|studied only|coursework only|only in training|not sure|no hands.on|never used|only observed)\b",
+            detail, re.I)):
+        raise ValueError(f"Kept the question open. Reply No, or begin with Studied, Assisted, Owned or Yes "
+                         f"and give one line on where, when and how you used {term}.")
+    label = {"studied": "study only", "assisted": "assisted", "owned": "owned"}.get(level)
+    skill = f"{term} ({label})" if label else term
     with db.session() as s:
         item_row = s.exec(select(ProfileItem).where(ProfileItem.kind == "skill", ProfileItem.title == CONFIRMED_TITLE)).first()
         if not item_row:
             item_row = ProfileItem(kind="skill", title=CONFIRMED_TITLE, organization="", location="", start="", end="", url="",
                                    bullets=[], skills=[], sources=["gap questions"], fingerprint=f"gap:{CONFIRMED_TITLE}", hidden=False)
         skills = list(item_row.skills or []); bullets = list(item_row.bullets or [])
-        if term not in skills:
-            skills.append(term)
+        if skill not in skills:
+            skills.append(skill)
         if detail and not any(detail in b for b in bullets):
-            bullets.append(f"{term}: {detail}")
+            bullets.append(f"{skill}: {detail}")
         item_row.skills, item_row.bullets, item_row.updated_at = skills, bullets, utcnow()
         s.add(item_row); s.commit()
-    return f"Added “{term}” to your profile" + (f" ({detail[:60]})" if detail else "") + "; held resumes that need it are released."
+    return f"Added “{skill}” to your profile" + (f" ({detail[:60]})" if detail else "") + "; held resumes that need it are released."
 
 
 def hold(job: Job, terms: list[str], score: int, potential: int) -> bool:
@@ -190,7 +193,7 @@ def digest_text(limit: int = 15) -> str:
     rows.sort(key=lambda r: (-r[0], r[1]))
     lines = [f"#{iid} · {term} — {n} posting{'s' if n != 1 else ''}" for n, term, iid in rows[:limit]]
     return ("🧩 <b>Profile gaps</b> — the top missing items across your queued postings. Reply per item with\n"
-            "<code>answer ID yes, one line on where and when</code> or <code>answer ID no</code>.\n\n" + "\n".join(lines))
+            "<code>answer ID studied/assisted/owned/yes, where and when</code> or <code>answer ID no</code>.\n\n" + "\n".join(lines))
 
 
 async def send_digest() -> None:
