@@ -1,6 +1,7 @@
 """Ingest resumes, project folders, GitHub repos, and Claude exports into the master list."""
 from __future__ import annotations
 
+import re
 import shutil
 from pathlib import Path
 
@@ -39,8 +40,66 @@ SOURCE:
 <<<
 {text}
 >>>"""
-    result = await complete_json(prompt, system=EXTRACT_SYSTEM, max_tokens=8000)
-    return result.get("items", []) if isinstance(result, dict) else result
+    system = EXTRACT_SYSTEM
+    document = source_label in {"resume", "document"}
+    if document:
+        system += ("\nFor this document copy complete original bullet sentences, including conditions, units, "
+                   "certification status and dates. Preserve the candidate's wording. "
+                   "For experience, project, certification and education records return source_heading, "
+                   "the exact heading block including employer, dates and any pending or training qualifiers. "
+                   "Copy the title, employer and dates exactly from that heading. Leave missing fields empty.")
+    result = await complete_json(prompt, system=system, max_tokens=8000)
+    items = result.get("items", []) if isinstance(result, dict) else result
+    if not document:
+        return items
+    return _document_facts(text, items)
+
+
+def _document_facts(text: str, items: list[dict]) -> list[dict]:
+    # Preserve original source sentences. A substring inside "Did not lead ..." is not a fact.
+    headings = {}
+    for i, item in enumerate(items):
+        words = str(item.get("source_heading") or "").split()
+        if words:
+            matches = list(re.finditer(r"\s+".join(map(re.escape, words)), text))
+            if len(matches) == 1:
+                headings[i] = matches[0].span()
+    starts = sorted(start for start, _ in headings.values())
+    for i, item in enumerate(items):
+        region = text
+        if item.get("kind") in {"experience", "project", "certification", "education"}:
+            if i not in headings:
+                raise ValueError("Could not locate a unique project or role heading. Retry the document import.")
+            start, end = headings[i]
+            heading = " ".join(text[start:end].split())
+            for field in ("title", "organization", "start", "end"):
+                value = " ".join(str(item.get(field) or "").split())
+                if value and value.casefold() not in heading.casefold():
+                    raise ValueError(f"The source heading does not support the extracted {field}. Retry the import.")
+            if item.get("kind") in {"certification", "education"} and re.search(
+                    r"\b(in progress|candidate|expected|studying|expired|pending)\b", heading, re.I):
+                item["title"] = heading
+            region = text[end:next((n for n in starts if n > start), len(text))]
+        region_words = " ".join(region.split())
+        item["skills"] = [skill for skill in item.get("skills", [])
+                          if skill.strip() and re.search(r"(?<!\w)" + re.escape(skill.strip()) + r"(?!\w)",
+                                                         region_words, re.I)]
+        if item.get("kind") == "skill" and str(item.get("title") or "").casefold() not in region_words.casefold():
+            item["title"] = "Skills"
+        kept = []
+        for original in item.get("bullets", []):
+            bullet = " ".join(original.split())
+            if not bullet:
+                continue
+            # Check paragraph boundaries on the original text, preserving wrapped PDF lines.
+            pattern = r"(?m)(?:^\s*(?:[•*–-]\s*)?|[•]\s*|(?<=[.!?])\s+)" + (
+                r"\s+".join(re.escape(word) for word in bullet.split())) + r"(?=\s*(?:$|[•])|(?<=[.!?])\s)"
+            if re.search(pattern, region):
+                kept.append(bullet)
+        if item.get("bullets") and not kept and item.get("kind") in {"experience", "project"}:
+            raise ValueError("Role bullets could not be traced to complete sentences. Retry the document import.")
+        item["bullets"] = kept
+    return items
 
 
 def _register(kind: str, name: str, path: str = "", sha: str = "") -> Document | None:

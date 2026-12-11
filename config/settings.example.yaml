@@ -32,11 +32,9 @@ matching:
   max_apps_per_company_90d: 2   # applications (incl. prepared LinkedIn cards) per company per 90 days
 
 ats:
-  min_keyword_coverage: 0.55   # share of JD keywords present in tailored resume
-  retailor_attempts: 1
+  selection_mode: model        # model ranks evidence IDs; local ranks the same facts offline
   include_cover_letter: when_optional   # always | when_optional | only_when_required
-  review_pass: true            # second model pass: hiring-manager read, re-tailor once if fit < min_review_score
-  min_review_score: 70
+  review_pass: true            # private hiring-manager feedback on the rendered resume
 
 # One-browser-at-a-time global pacing plus per-source profiles.
 pacing:

@@ -5,7 +5,7 @@ import os
 import shutil
 from functools import lru_cache
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 import yaml
 from pydantic import BaseModel, Field
@@ -124,17 +124,15 @@ class Matching(BaseModel):
 
 
 class ATS(BaseModel):
+    selection_mode: Literal["model", "local"] = "model"
     min_keyword_coverage: float = 0.55
     retailor_attempts: int = 1
     include_cover_letter: str = "when_optional"
-    # Second model pass: read the rendered resume as the hiring manager, score fit 0-100, and re-tailor once
-    # with the suggested truthful fixes when it scores below min_review_score. One or two extra AI calls per job.
+    # The review is advisory. Deprecated score-retry and verify_claims settings in existing
+    # installations are accepted, but cannot disable evidence checks or trigger rewrites.
     review_pass: bool = True
     min_review_score: int = 70
-    # Truth checks on each draft (skills must be in the profile, no new numbers, no skills-only attribution).
-    # Off since 2026-10-05 at Ammar's request: the resume is written to each posting's must-haves; employers,
-    # titles, dates, degrees and certifications are still anchored to the master records.
-    verify_claims: bool = False
+    verify_claims: bool = True
     # Gap loop (engine/gaps.py): target score, how long to hold a draft for Ammar's answers, and the ceiling below
     # which a role is flagged as a weaker fit instead of padded.
     target_score: int = 90

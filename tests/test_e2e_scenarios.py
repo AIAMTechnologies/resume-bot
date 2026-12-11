@@ -91,22 +91,12 @@ class FakeLLM:
             return json.dumps({"score": 88, "reasons": ["Splunk + IR experience"], "missing": [], "hard_blocker": ""})
         if "expert resume writer" in system:
             self.calls.append("tailor")
-            items = master.all_items()
-            sec = lambda k: [i for i in items if i.kind == k]  # noqa: E731
-            entry = lambda i: {"source_ids": [i.id], "title": i.title, "organization": i.organization,  # noqa: E731
-                               "bullets": [{"text": b, "source_ids": [i.id]} for b in i.bullets]}
+            facts = json.loads(context)
             return json.dumps({
-                "jd_keywords": ["Splunk", "SIEM", "incident response", "Python", "AWS", "threat detection"],
-                "headline": "Security Analyst — SIEM, Incident Response, Python",
-                "summary": "Security analyst with hands-on Splunk, incident response and Python automation.",
-                "skills": [{"category": "Security", "items": ["Splunk", "SIEM", "Incident Response",
-                                                              "Threat Detection"]},
-                           {"category": "Tools", "items": ["Python", "AWS", "Wazuh"]}],
-                "experience": [entry(i) for i in sec("experience")],
-                "projects": [{**entry(i), "stack": i.skills} for i in sec("project")],
-                "education": [{**entry(i), "bullets": []} for i in sec("education")],
-                "certifications": [{"source_ids": [i.id], "title": i.title} for i in sec("certification")],
-                "unsupported_keywords": [],
+                "bullets": [{"fact": f["id"]} for f in facts if f["field"] == "bullet"
+                            and f["kind"] in ("experience", "project")],
+                "skills": [f["id"] for f in facts if f["field"] == "skill"],
+                "keywords": ["Splunk", "SIEM", "incident response", "Python", "AWS", "threat detection"],
             })
         if "job application questions" in system:
             q = prompt.split("QUESTION:", 1)[1].split("\n", 1)[0].strip().lower()

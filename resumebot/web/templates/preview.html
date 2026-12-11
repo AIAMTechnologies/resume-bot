@@ -13,11 +13,34 @@
 {% if draft and draft.status == 'ready' %}
 <div class="card">
   <h2>Resume preview</h2>
+  {% if draft.error %}<p role="alert">Refresh failed. Showing your saved version. {{ draft.error }}</p>{% endif %}
   <p>This saved PDF and DOCX will be used for this application. Applying will not generate a different resume.</p>
   <p>ATS score: {{ draft.report.score }} · Keyword coverage: {{ '%d%%'|format(draft.report.keyword_coverage * 100) }}</p>
   <p><a href="/file?path={{ draft.resume_pdf|urlencode }}" target="_blank">Open / download PDF</a> · <a href="/file?path={{ draft.resume_docx|urlencode }}">Download DOCX</a></p>
   <iframe title="Exact resume for this application" src="/file?path={{ draft.resume_pdf|urlencode }}#view=FitH&amp;navpanes=0" style="width:100%;height:780px;border:1px solid var(--border)"></iframe>
   {% if draft.report.issues %}<ul>{% for issue in draft.report.issues %}<li>{{ issue }}</li>{% endfor %}</ul>{% endif %}
+  {% if draft.evidence %}
+  <details><summary>Source evidence and wording ({{ draft.evidence|length }})</summary>
+    {% for row in draft.evidence %}
+    <article><p><b>{{ row.organization or row.title }}</b> · {{ row.section }} · {{ row.reason }}</p>
+      {% if row.original != row.text %}<p>Original · {{ row.original }}</p>{% endif %}
+      <p>{{ row.text }}</p>
+      <small>{{ row.fact }}{% if row.sources %} · Profile record sources: {{ row.sources|join(', ') }}{% endif %}</small>
+      {% if row.suggestion %}<p>Suggested edit · {{ row.suggestion }}<br><small>{{ row.suggestion_reason }}</small></p>{% endif %}
+      {% if row.section == 'bullet' %}<details><summary>Edit approved wording</summary>
+        <form method="post" action="/jobs/{{ job.id }}/preview/wording">
+          <input type="hidden" name="version" value="{{ draft.version }}"><input type="hidden" name="fact" value="{{ row.fact }}">
+          <textarea name="wording" aria-label="Confirmed wording" rows="3" maxlength="1200" required>{{ row.suggestion or row.text }}</textarea>
+          <button class="btn">Approve for future drafts</button>
+        </form></details>{% endif %}
+    </article>{% endfor %}
+  </details>{% endif %}
+  {% if draft.requirements %}<details><summary>Posting requirements</summary><ul>
+    {% for r in draft.requirements %}<li>{{ r.requirement }} · {{ r.support }}{% if r.facts %} · {{ r.facts|join(', ') }}{% endif %}</li>{% endfor %}
+  </ul></details>{% endif %}
+  {% if draft.question %}<p><b>Detail to confirm</b> · {{ draft.question }}</p>{% endif %}
+  {% if draft.style_notes %}<details><summary>Wording to review</summary><ul>
+    {% for note in draft.style_notes %}<li>{{ note }}</li>{% endfor %}</ul></details>{% endif %}
   {% if draft.cover_letter %}<h2>Cover letter</h2><div style="white-space:pre-wrap">{{ draft.cover_letter }}</div>{% endif %}
 </div>
 {% if not busy and job.status not in ['applied', 'applying'] %}

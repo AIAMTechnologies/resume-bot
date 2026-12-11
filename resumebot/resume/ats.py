@@ -21,7 +21,7 @@ ALIASES: dict[str, list[str]] = {
     "react": ["react.js", "reactjs"],
     "next.js": ["nextjs", "next"],
     "rest api": ["rest", "restful", "rest apis", "restful apis"],
-    "c#": ["csharp", ".net"],
+    "c#": ["csharp"],
     "user experience": ["ux"],
     "user interface": ["ui"],
     # Security & identity: the same thing written two ways should count as a match.
@@ -54,9 +54,7 @@ ALIASES: dict[str, list[str]] = {
     "pci dss": ["pci", "pci-dss"],
     "nist 800-53": ["nist sp 800-53", "800-53"],
     "google cloud platform (gcp)": ["gcp", "google cloud", "google cloud platform"],
-    "hiring": ["hired", "recruiting", "interviewing"],
-    "vendor management": ["vendor relationships", "vendor reviews"],
-    "performance management": ["performance reviews"],
+    "hiring": ["hired"],
 }
 REQUIRED_SECTIONS = ["experience", "education", "skills"]
 EMAIL_RE = re.compile(r"[\w.+-]+@[\w-]+\.[\w.-]+")

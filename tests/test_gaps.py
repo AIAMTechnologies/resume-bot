@@ -26,3 +26,25 @@ def test_declined_terms_are_remembered(monkeypatch):
 
 def test_digest_text_runs():
     assert isinstance(gaps.digest_text(), str)
+
+
+def test_ambiguous_answer_does_not_add_skill_or_close_question():
+    from resumebot import db
+    from resumebot.engine import review
+    from resumebot.models import ReviewItem
+    q = db.save(ReviewItem(kind="question", context=gaps.PREFIX+"sample tool", question="Have you used Sample Tool?"))
+    for answer in ("only studied it", "yes", "yes, only studied the tool"):
+        assert "Kept the question open" in review.resolve(q.id, "answer", answer)
+        with db.session() as session:
+            assert session.get(ReviewItem, q.id).status == "pending"
+    assert "Added" in review.resolve(q.id, "answer", "yes, assisted with testing at Acme in 2022")
+
+
+def test_study_only_answer_retains_its_level():
+    from resumebot import db
+    from resumebot.engine import review
+    from resumebot.models import ReviewItem
+    q = db.save(ReviewItem(kind="question", context=gaps.PREFIX+"widget cad", question="Used Widget CAD?"))
+    assert "study only" in review.resolve(q.id,"answer","studied, 2024 course project")
+    from resumebot.profile import master
+    assert "widget cad (study only)" in master.all_skills() and "widget cad" not in master.all_skills()

@@ -37,9 +37,11 @@ def load(job_id: int, version: str | None = None):
 
 async def prepare(job, refresh: bool = False):
     async with _locks.setdefault(job.id, asyncio.Lock()):
-        if not refresh and (get(job.id) or {}).get('status') == 'ready':
+        previous = get(job.id) or {}
+        if not refresh and previous.get('status') == 'ready':
             return load(job.id)
-        db.kv_set(f'draft:{job.id}', {'status': 'preparing'})
+        if previous.get('status') != 'ready':
+            db.kv_set(f'draft:{job.id}', {'status': 'preparing'})
         try:
             from .pipeline import prepare as generate
             materials, tailored = await generate(job)
@@ -56,8 +58,13 @@ async def prepare(job, refresh: bool = False):
                     shutil.copyfile(source, dest)
                     draft[key] = str(dest)
                     draft['hashes'][key] = hashlib.sha256(dest.read_bytes()).hexdigest()
+            content = getattr(tailored, "content", {}) or {}
+            for field in ("evidence", "requirements", "question", "style_notes", "review"):
+                if field in content:
+                    draft[field] = content[field]
             db.kv_set(f'draft:{job.id}', draft)
             return load(job.id)
         except Exception as error:
-            db.kv_set(f'draft:{job.id}', {'status': 'failed', 'error': str(error)[:1000]})
+            saved = previous if previous.get('status') == 'ready' else {'status': 'failed'}
+            db.kv_set(f'draft:{job.id}', {**saved, 'error': str(error)[:1000]})
             raise

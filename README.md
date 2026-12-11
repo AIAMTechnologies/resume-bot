@@ -97,6 +97,17 @@ to previews. Queueing a job only schedules it when automatic mode is running.
 The `/dashboard` localhost link works on the Mac; on your phone use the Telegram
 commands directly.
 
+### Evidence in a resume preview
+
+New drafts select individual facts from the visible master profile. Open **Source evidence and wording**
+to compare a published line with the original and approve an alternate phrasing for future drafts.
+The preview also shows unmet requirements and a private follow-up question. Approving wording leaves
+the current PDF and DOCX intact. Use **Regenerate preview** to create a new version.
+
+The default `ats.selection_mode: model` asks your configured model to rank source IDs. Set it to
+`local` for offline selection by posting terms. Both modes use the same evidence checks. The optional
+model review provides feedback and cannot rewrite a draft. Existing saved applications keep their files.
+
 ## Codex plan fallback
 
 Set `LLM_FALLBACK=codex_cli` to fall back from Claude to the installed Codex CLI.

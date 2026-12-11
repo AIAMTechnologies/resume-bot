@@ -68,6 +68,7 @@ def render_docx(resume: dict[str, Any], contact: dict, path: Path) -> Path:
     style.font.name = "Calibri"
     style.font.size = Pt(10.5)
     style.paragraph_format.space_after = Pt(2)
+    style.paragraph_format.line_spacing = 1.0
     right_tab = Inches(7.1)
 
     def para(text: str = "", bold: bool = False, size: float | None = None, after: float = 2):
